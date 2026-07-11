@@ -499,7 +499,16 @@ export class UserController {
             safeLogError('Token balance update', e, {
                 airdropTokenId: Number.isInteger(Number(id)) ? Number(id) : undefined
             });
-            return res.status(404).json({ success: false, msg: 'Not found' });
+            const errorCode = e && typeof e === 'object' && 'code' in e
+                ? (e as { code?: unknown }).code
+                : undefined;
+            if (errorCode === 'P2025') {
+                return res.status(404).json({ success: false, msg: 'Not found' });
+            }
+            return res.status(500).json({
+                success: false,
+                message: 'Internal server error'
+            });
         }
     }
 

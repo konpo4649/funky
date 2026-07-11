@@ -270,8 +270,25 @@ describe('user controller safe logging', () => {
       .set('Authorization', 'Bearer admin-token')
       .send({ id: 1, token_balance: '100' });
 
-    expect(response.status).toBe(404);
+    expect(response.status).toBe(500);
     expect(JSON.stringify(response.body)).not.toContain('raw token balance update failure');
+    expect(response.body).toEqual({
+      success: false,
+      message: 'Internal server error'
+    });
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('keeps missing token balance updates as 404', async () => {
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockPrisma.airdropTokens.update.mockRejectedValueOnce({ code: 'P2025' });
+
+    const response = await request(createApp())
+      .post('/admin/seting/tokenbalance')
+      .set('Authorization', 'Bearer admin-token')
+      .send({ id: 999, token_balance: '100' });
+
+    expect(response.status).toBe(404);
     expect(response.body).toEqual({
       success: false,
       msg: 'Not found'
