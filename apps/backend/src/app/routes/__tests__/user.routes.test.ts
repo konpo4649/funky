@@ -393,6 +393,23 @@ describe('user point routes authorization', () => {
     expect(response.status).toBe(500);
   });
 
+  it('returns server error instead of 404 when point history lookup fails', async () => {
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockPrisma.pointHistory.findMany.mockRejectedValueOnce(new Error('raw point history failure'));
+
+    const response = await request(createApp())
+      .get('/user/point/history/1')
+      .set('Authorization', 'Bearer user-token');
+
+    expect(response.status).toBe(500);
+    expect(JSON.stringify(response.body)).not.toContain('raw point history failure');
+    expect(response.body).toEqual({
+      success: false,
+      message: 'Internal server error'
+    });
+    consoleErrorSpy.mockRestore();
+  });
+
   it('does not read another user point history', async () => {
     const response = await request(createApp())
       .get('/user/point/history/2')

@@ -204,7 +204,11 @@ export class UserController {
                 res.status(404).json({ success: false, msg: 'Not found data' });
             res.status(200).json({ success: true, data: data, pts: pts });
         } catch (e) {
-            return res.status(404).json({ msg: 'Not found' });
+            safeLogError('User point history fetch', e, { userId: user_id });
+            return res.status(500).json({
+                success: false,
+                message: 'Internal server error'
+            });
         }
     }
 
