@@ -1,4 +1,6 @@
 type MockScheduledTask = {
+    expression: string;
+    callback: () => Promise<void> | void;
     start: jest.Mock;
     stop: jest.Mock;
     now: jest.Mock;
@@ -7,8 +9,10 @@ type MockScheduledTask = {
 
 let mockCreatedTasks: MockScheduledTask[] = [];
 
-const mockSchedule = jest.fn(() => {
+const mockSchedule = jest.fn((expression: string, callback: () => Promise<void> | void) => {
     const task = {
+        expression,
+        callback,
         start: jest.fn(),
         stop: jest.fn(),
         now: jest.fn(),
@@ -22,6 +26,8 @@ export {};
 
 const mockStartRealtimeEventListener = jest.fn();
 const mockStopRealtimeEventListener = jest.fn().mockResolvedValue(undefined);
+const mockProcessSixHourTokenBalance = jest.fn();
+const mockSafeLogError = jest.fn();
 
 const mockPrisma = {
     user: {
@@ -53,7 +59,7 @@ jest.mock('../db/prisma_client', () => ({
 }));
 
 jest.mock('../lib/trackingTokenBalanceEthereum', () => ({
-    processSixHourTokenBalance: jest.fn(),
+    processSixHourTokenBalance: mockProcessSixHourTokenBalance,
     processWeeklyBonus: jest.fn()
 }));
 
@@ -91,7 +97,7 @@ jest.mock('../lib/walletBalanceMonitor', () => ({
 }));
 
 jest.mock('../utils/safeLogger', () => ({
-    safeLogError: jest.fn(),
+    safeLogError: mockSafeLogError,
     safeLogWarn: jest.fn(),
     sanitizeLogText: jest.fn((value: string) => value)
 }));
@@ -141,6 +147,31 @@ describe('tracking service startup boundary', () => {
 
         expect(mockSchedule).toHaveBeenCalledTimes(9);
         expect(mockStartRealtimeEventListener).toHaveBeenCalledTimes(1);
+
+        await stopTrackingSchedulers();
+    });
+
+    it('logs six-hour token balance scheduler failures', async () => {
+        const error = new Error('six_hour_token_balance_failed');
+        mockProcessSixHourTokenBalance.mockRejectedValue(error);
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const sixHourTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 */6 * * *'
+        );
+
+        if (!sixHourTask) {
+            throw new Error('six-hour scheduler task was not registered');
+        }
+
+        await expect(sixHourTask.callback()).resolves.toBeUndefined();
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'tracking_six_hour_token_balance',
+            error
+        );
 
         await stopTrackingSchedulers();
     });

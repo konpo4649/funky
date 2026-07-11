@@ -652,6 +652,7 @@ export const processSixHourTokenBalance = async () => {
         }
     } catch (error) {
         safeLogError('process_six_hour_token_balance', error);
+        throw error;
     } finally {
         isSixHourUpdateInProgress = 'finished';
         setTimeout(() => {

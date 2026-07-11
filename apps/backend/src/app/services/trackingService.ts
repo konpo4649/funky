@@ -54,7 +54,12 @@ export const startTrackingSchedulers = (): void => {
     // Six-hour token balance update - runs every 6 hours
     scheduleTrackingTask('0 */6 * * *', async () => {
         const currentTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
-        await processSixHourTokenBalance();
+
+        try {
+            await processSixHourTokenBalance();
+        } catch (error) {
+            safeLogError('tracking_six_hour_token_balance', error);
+        }
     });
     // ============================================================================
     // DAILY BATCH FALLBACK SYSTEM (Safety Net at 22:00 UTC)

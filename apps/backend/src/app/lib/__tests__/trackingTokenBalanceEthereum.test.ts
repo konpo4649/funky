@@ -70,7 +70,8 @@ import {
   calculateWeightedAverageHoldingDate,
   checkingHoldingDateFromOnChain,
   handleUserTickets,
-  persistHoldDateRecalculation
+  persistHoldDateRecalculation,
+  processSixHourTokenBalance
 } from '../trackingTokenBalanceEthereum';
 import { safeLogError } from '../../utils/safeLogger';
 
@@ -161,6 +162,28 @@ describe('ticket lifecycle failure propagation', () => {
 
     await expect(handleUserTickets(7, 4)).rejects.toBe(error);
     expect(mockPrisma.$transaction).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('six-hour token balance failure boundary', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('rethrows batch failures after safe logging', async () => {
+    const error = new Error('six_hour_user_discovery_failed');
+    mockPrisma.user.findMany.mockRejectedValue(error);
+
+    await expect(processSixHourTokenBalance()).rejects.toThrow(error);
+    expect(safeLogError).toHaveBeenCalledWith(
+      'process_six_hour_token_balance',
+      error
+    );
   });
 });
 
