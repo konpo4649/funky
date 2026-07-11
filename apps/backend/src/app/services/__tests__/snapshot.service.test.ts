@@ -18,11 +18,13 @@ const mockPrisma = {
   }
 };
 
+const mockGetTokenBalance = jest.fn();
+
 jest.mock('@prisma/client', () => ({
   PrismaClient: jest.fn(() => mockPrisma)
 }));
 
-jest.mock('../../lib/getToken', () => jest.fn());
+jest.mock('../../lib/getToken', () => mockGetTokenBalance);
 
 jest.mock('../../config/env', () => ({
   TOKEN_CONTRACT_ADDRESS: '0xToken'
@@ -94,12 +96,19 @@ describe('SnapshotService runDailyProcess advisory lock', () => {
     mockPrisma.$transaction.mockImplementation(async (callback: any) => callback(mockPrisma));
     mockPrisma.$queryRaw.mockResolvedValue([{ acquired: true }]);
     mockPrisma.referralRewards.count.mockResolvedValue(3);
+    mockPrisma.referralRewards.findMany.mockResolvedValue([]);
   });
 
   it('runs referral cleanup inside the transaction-scoped advisory lock when acquired', async () => {
     const result = await SnapshotService.runDailyProcess();
 
-    expect(result).toEqual({ cleanedCount: 3 });
+    expect(result).toEqual({
+      cleanedCount: 3,
+      verifiedCount: 0,
+      totalChecked: 0,
+      distributedCount: 0,
+      alreadyProcessedCount: 0
+    });
     expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
     expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
     expect(mockPrisma.referralRewards.count).toHaveBeenCalledTimes(1);
@@ -110,7 +119,13 @@ describe('SnapshotService runDailyProcess advisory lock', () => {
 
     const result = await SnapshotService.runDailyProcess();
 
-    expect(result).toEqual({ cleanedCount: 0 });
+    expect(result).toEqual({
+      cleanedCount: 0,
+      verifiedCount: 0,
+      totalChecked: 0,
+      distributedCount: 0,
+      alreadyProcessedCount: 0
+    });
     expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
     expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
     expect(mockPrisma.referralRewards.count).not.toHaveBeenCalled();
@@ -159,5 +174,59 @@ describe('distributeReferralRewardOnce', () => {
     expect(mockPrisma.referralRewards.findUnique).not.toHaveBeenCalled();
     expect(mockPrisma.user.update).not.toHaveBeenCalled();
     expect(mockPrisma.pointHistory.createMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('SnapshotService runDailyProcess full referral flow', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockPrisma.$transaction.mockImplementation(async (callback: any) => callback(mockPrisma));
+    mockPrisma.$queryRaw.mockResolvedValue([{ acquired: true }]);
+    mockPrisma.referralRewards.count.mockResolvedValue(2);
+    mockPrisma.referralRewards.findMany
+      .mockResolvedValueOnce([
+        {
+          id: 123,
+          referred: {
+            id: 2,
+            wallet_address: '0xreferred',
+            holdingDate: 1
+          }
+        }
+      ])
+      .mockResolvedValueOnce([{ id: 123 }]);
+    mockPrisma.referralRewards.update.mockResolvedValue({});
+    mockPrisma.referralRewards.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.referralRewards.findUnique.mockResolvedValue({
+      referrer: { id: 1 },
+      referred: { id: 2 }
+    });
+    mockPrisma.user.update.mockResolvedValue({});
+    mockPrisma.pointHistory.createMany.mockResolvedValue({});
+    mockGetTokenBalance.mockResolvedValue(10000n * (10n ** 9n));
+  });
+
+  it('runs cleanup, snapshot verification, and reward distribution under one daily lock', async () => {
+    const result = await SnapshotService.runDailyProcess();
+
+    expect(result).toEqual({
+      cleanedCount: 2,
+      verifiedCount: 1,
+      totalChecked: 1,
+      distributedCount: 1,
+      alreadyProcessedCount: 0
+    });
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(mockGetTokenBalance).toHaveBeenCalledWith('0xreferred', '0xToken');
+    expect(mockPrisma.referralRewards.update).toHaveBeenCalledWith({
+      where: { id: 123 },
+      data: {
+        snapshot_verified: true,
+        updated_at: expect.any(Date)
+      }
+    });
+    expect(mockPrisma.user.update).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.pointHistory.createMany).toHaveBeenCalledTimes(1);
   });
 });

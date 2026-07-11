@@ -262,34 +262,38 @@ export class SnapshotService {
    */
   static async runDailyProcess(): Promise<{
     cleanedCount: number;
-    // verifiedCount: number;
-    // distributedCount: number;
-    // totalChecked: number;
+    verifiedCount: number;
+    distributedCount: number;
+    alreadyProcessedCount: number;
+    totalChecked: number;
   }> {
     try {
+      const dailyLockResult = await withPostgresAdvisoryJobLock(
+        'referral_daily_process',
+        async (tx) => {
+          const cleanupResult = await this.cleanupExpiredReferrals(tx);
+          const snapshotResult = await this.runDailySnapshot();
+          const rewardResult = await this.distributeRewards();
 
-      // Step 1: Clean up expired referrals
-      const cleanupLockResult = await withPostgresAdvisoryJobLock(
-        'referral_cleanup_daily',
-        (tx) => this.cleanupExpiredReferrals(tx)
+          return {
+            cleanedCount: cleanupResult.cleanedCount,
+            verifiedCount: snapshotResult.verifiedCount,
+            totalChecked: snapshotResult.totalChecked,
+            distributedCount: rewardResult.distributedCount,
+            alreadyProcessedCount: rewardResult.alreadyProcessedCount
+          };
+        }
       );
-      const cleanupResult = cleanupLockResult.status === 'acquired'
-        ? cleanupLockResult.result
-        : { cleanedCount: 0 };
 
-      // Step 2: Run snapshot verification
-      // const snapshotResult = await this.runDailySnapshot();
-
-      // Step 3: Distribute rewards
-      // const rewardResult = await this.distributeRewards();
-
-
-      return {
-        cleanedCount: cleanupResult.cleanedCount,
-        // verifiedCount: snapshotResult.verifiedCount,
-        // distributedCount: rewardResult.distributedCount,
-        // totalChecked: snapshotResult.totalChecked
-      };
+      return dailyLockResult.status === 'acquired'
+        ? dailyLockResult.result
+        : {
+          cleanedCount: 0,
+          verifiedCount: 0,
+          distributedCount: 0,
+          alreadyProcessedCount: 0,
+          totalChecked: 0
+        };
     } catch (error) {
       safeLogError('snapshot_daily_referral_process', error);
       throw error;
