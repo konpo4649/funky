@@ -73,6 +73,19 @@ jest.mock('../../index', () => ({
 
 import { processUserRealtime } from '../realtimeHoldingDateUpdater';
 
+const advanceFallbackTimers = async (): Promise<void> => {
+  for (let i = 0; i < 10; i++) {
+    await Promise.resolve();
+  }
+
+  for (const delay of [10000, 30000, 60000, 120000]) {
+    jest.advanceTimersByTime(delay);
+    for (let i = 0; i < 10; i++) {
+      await Promise.resolve();
+    }
+  }
+};
+
 describe('realtime holding date history failure boundary', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -106,11 +119,7 @@ describe('realtime holding date history failure boundary', () => {
     mockFetchJsonWithTimeout.mockRejectedValue(error);
 
     const processing = processUserRealtime(7, '0xUserWallet');
-    for (const delay of [10000, 30000, 60000, 120000]) {
-      jest.advanceTimersByTime(delay);
-      await Promise.resolve();
-      await Promise.resolve();
-    }
+    await advanceFallbackTimers();
 
     await expect(processing).rejects.toBe(error);
     expect(mockProcessIncrementalFIFO).not.toHaveBeenCalled();
@@ -123,5 +132,45 @@ describe('realtime holding date history failure boundary', () => {
         page: 1
       }
     );
+  });
+
+  it('propagates explorer error responses instead of treating them as no transactions', async () => {
+    const errorMessage = 'Invalid API key';
+    mockFetchJsonWithTimeout.mockResolvedValue({
+      status: '0',
+      message: 'NOTOK',
+      result: errorMessage
+    });
+
+    const processing = processUserRealtime(7, '0xUserWallet');
+    await advanceFallbackTimers();
+
+    await expect(processing).rejects.toThrow(errorMessage);
+    expect(mockFetchJsonWithTimeout).toHaveBeenCalledTimes(1);
+    expect(mockProcessIncrementalFIFO).not.toHaveBeenCalled();
+    expect(mockSafeLogError).toHaveBeenCalledWith(
+      'fetch_user_transactions',
+      expect.objectContaining({ message: errorMessage }),
+      {
+        walletAddressPrefix: '0xUserWall',
+        startBlock: 100,
+        page: 1
+      }
+    );
+  });
+
+  it('keeps a no-transactions response as a normal skip', async () => {
+    mockFetchJsonWithTimeout.mockResolvedValue({
+      status: '0',
+      message: 'No transactions found',
+      result: 'No transactions found'
+    });
+
+    const processing = processUserRealtime(7, '0xUserWallet');
+    await advanceFallbackTimers();
+
+    await expect(processing).resolves.toBeUndefined();
+    expect(mockFetchJsonWithTimeout).toHaveBeenCalledTimes(4);
+    expect(mockProcessIncrementalFIFO).not.toHaveBeenCalled();
   });
 });

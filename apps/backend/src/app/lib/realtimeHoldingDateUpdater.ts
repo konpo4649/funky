@@ -131,7 +131,23 @@ const fetchUserTransactions = async (
             );
 
 
-            if (data.status === '1' && Array.isArray(data.result) && data.result.length > 0) {
+            if (data.status !== '1') {
+                const resultMessage = typeof data.result === 'string' ? data.result.trim() : '';
+                const responseMessage = typeof data.message === 'string' ? data.message.trim() : '';
+                const normalizedMessage = `${resultMessage} ${responseMessage}`.toLowerCase();
+                const isEmptyResult = Array.isArray(data.result) && data.result.length === 0;
+                const isNoTransactionsResponse =
+                    normalizedMessage.includes('no transactions found') ||
+                    normalizedMessage.includes('no records found');
+
+                if (!isEmptyResult && !isNoTransactionsResponse) {
+                    throw new Error(
+                        resultMessage || responseMessage || 'Explorer returned an error'
+                    );
+                }
+
+                hasMore = false;
+            } else if (Array.isArray(data.result) && data.result.length > 0) {
                 transactions.push(...data.result);
 
                 if (data.result.length < offset) {
