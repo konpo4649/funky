@@ -1,0 +1,90 @@
+type MockScheduledTask = {
+    callback: () => Promise<void>;
+    stop: jest.Mock;
+};
+
+const mockCreatedTasks: MockScheduledTask[] = [];
+const mockProcessDailyNFTHolderBonus = jest.fn();
+const mockSafeLogError = jest.fn();
+
+jest.mock('node-cron', () => ({
+    __esModule: true,
+    default: {
+        schedule: jest.fn((
+            _expression: string,
+            callback: () => Promise<void>
+        ) => {
+            const task = {
+                callback,
+                stop: jest.fn()
+            };
+            mockCreatedTasks.push(task);
+            return task;
+        })
+    }
+}));
+
+jest.mock('../trialNftService', () => ({
+    expireOldTrialNFTs: jest.fn(),
+    processDailyNFTHolderBonus: mockProcessDailyNFTHolderBonus
+}));
+
+jest.mock('../distributedJobLock', () => ({
+    withPostgresAdvisoryJobLock: jest.fn()
+}));
+
+jest.mock('../../utils/safeLogger', () => ({
+    safeLogError: mockSafeLogError
+}));
+
+import {
+    startDailyNFTBonusScheduler,
+    stopDailyNFTBonusScheduler
+} from '../trialNftScheduler';
+
+const successfulDailyBonusResult = {
+    processedUsers: 1,
+    totalRealNFTBonus: 1,
+    totalTrialNFTBonus: 0,
+    skippedAlreadyAwarded: 0,
+    errors: 0
+};
+
+describe('trial NFT daily bonus scheduler failure boundary', () => {
+    beforeEach(() => {
+        stopDailyNFTBonusScheduler();
+        mockCreatedTasks.length = 0;
+        jest.clearAllMocks();
+    });
+
+    it('logs a partial processing failure instead of resolving it as success', async () => {
+        mockProcessDailyNFTHolderBonus.mockResolvedValue({
+            ...successfulDailyBonusResult,
+            errors: 1
+        });
+
+        startDailyNFTBonusScheduler();
+        await mockCreatedTasks[0].callback();
+
+        expect(mockSafeLogError).toHaveBeenCalledTimes(1);
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'trial_nft_daily_bonus_scheduler',
+            expect.any(Error)
+        );
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'trial_nft_daily_bonus_scheduler',
+            expect.objectContaining({
+                message: 'trial_nft_daily_bonus_partial_failure:1'
+            })
+        );
+    });
+
+    it('does not log an error when all users are processed successfully', async () => {
+        mockProcessDailyNFTHolderBonus.mockResolvedValue(successfulDailyBonusResult);
+
+        startDailyNFTBonusScheduler();
+        await mockCreatedTasks[0].callback();
+
+        expect(mockSafeLogError).not.toHaveBeenCalled();
+    });
+});

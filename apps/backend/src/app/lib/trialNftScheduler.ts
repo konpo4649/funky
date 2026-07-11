@@ -34,6 +34,10 @@ export const startDailyNFTBonusScheduler = () => {
         try {
             const result = await processDailyNFTHolderBonus();
 
+            if (result.errors > 0) {
+                throw new Error(`trial_nft_daily_bonus_partial_failure:${result.errors}`);
+            }
+
         } catch (error) {
             safeLogError('trial_nft_daily_bonus_scheduler', error);
         }
