@@ -414,6 +414,7 @@ export const processSixHourTokenBalance = async () => {
             return;
         }
 
+        let failedUserCount = 0;
         const now = moment.utc();
         const hourUTC = now.hours();
 
@@ -631,9 +632,14 @@ export const processSixHourTokenBalance = async () => {
                     }
                 } catch (error) {
                     safeLogError('update_six_hour_token_balance_user', error, { userId: user.id });
+                    failedUserCount++;
                 }
             })
         );
+
+        if (failedUserCount > 0) {
+            throw new Error(`six_hour_token_balance_partial_failure:${failedUserCount}`);
+        }
 
 
         // Log QuickNode credit usage and service health

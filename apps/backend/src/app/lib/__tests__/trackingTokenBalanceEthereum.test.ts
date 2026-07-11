@@ -35,6 +35,11 @@ const mockPrisma = {
   $transaction: jest.fn()
 };
 
+const mockGetTokenBalance = jest.fn();
+const mockGetTokenTransactions = jest.fn();
+const mockLogStatus = jest.fn();
+const mockIoEmit = jest.fn();
+
 jest.mock('../../db/prisma_client', () => ({
   __esModule: true,
   default: mockPrisma
@@ -54,9 +59,15 @@ jest.mock('../../utils/rateLimiter', () => ({
 
 jest.mock('../quicknodeRpcService', () => ({
   tokenBalanceService: {
-    getTokenBalance: jest.fn(),
-    getTokenTransactions: jest.fn(),
-    logStatus: jest.fn()
+    getTokenBalance: mockGetTokenBalance,
+    getTokenTransactions: mockGetTokenTransactions,
+    logStatus: mockLogStatus
+  }
+}));
+
+jest.mock('../../index', () => ({
+  io: {
+    emit: mockIoEmit
   }
 }));
 
@@ -183,6 +194,31 @@ describe('six-hour token balance failure boundary', () => {
     expect(safeLogError).toHaveBeenCalledWith(
       'process_six_hour_token_balance',
       error
+    );
+  });
+
+  it('reports per-user failures instead of announcing batch completion', async () => {
+    const error = new Error('six_hour_user_balance_failed');
+    mockPrisma.user.findMany.mockResolvedValue([
+      {
+        id: 7,
+        wallet_address: '0xUserWallet',
+        held_amount: 0,
+        held_updates: 0,
+        holdingDate: 0
+      }
+    ]);
+    mockGetTokenBalance.mockRejectedValue(error);
+
+    await expect(processSixHourTokenBalance()).rejects.toThrow(
+      'six_hour_token_balance_partial_failure:1'
+    );
+
+    expect(mockIoEmit).not.toHaveBeenCalled();
+    expect(safeLogError).toHaveBeenCalledWith(
+      'update_six_hour_token_balance_user',
+      error,
+      { userId: 7 }
     );
   });
 });
