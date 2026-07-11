@@ -499,7 +499,7 @@ export class UserController {
             safeLogError('Token balance update', e, {
                 airdropTokenId: Number.isInteger(Number(id)) ? Number(id) : undefined
             });
-            return res.status(404).json({ success: true, msg: 'Not found' });
+            return res.status(404).json({ success: false, msg: 'Not found' });
         }
     }
 

@@ -260,6 +260,24 @@ describe('user controller safe logging', () => {
     });
     consoleLogSpy.mockRestore();
   });
+
+  it('does not report success when token balance update fails', async () => {
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockPrisma.airdropTokens.update.mockRejectedValueOnce(new Error('raw token balance update failure'));
+
+    const response = await request(createApp())
+      .post('/admin/seting/tokenbalance')
+      .set('Authorization', 'Bearer admin-token')
+      .send({ id: 1, token_balance: '100' });
+
+    expect(response.status).toBe(404);
+    expect(JSON.stringify(response.body)).not.toContain('raw token balance update failure');
+    expect(response.body).toEqual({
+      success: false,
+      msg: 'Not found'
+    });
+    consoleErrorSpy.mockRestore();
+  });
 });
 
 describe('user point routes authorization', () => {
