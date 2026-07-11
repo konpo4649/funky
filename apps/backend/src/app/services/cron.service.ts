@@ -20,7 +20,12 @@ export class CronService {
 
       try {
         const result = await SnapshotService.runDailyProcess();
-        void result;
+        if (result.verificationFailedCount > 0) {
+          safeLogError('cron_daily_snapshot_partial_failure', new Error('snapshot_verification_partial_failure'), {
+            failedCount: result.verificationFailedCount,
+            totalChecked: result.totalChecked
+          });
+        }
       } catch (error) {
         safeLogError('cron_daily_snapshot', error);
       } finally {

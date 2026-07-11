@@ -107,7 +107,8 @@ describe('SnapshotService runDailyProcess advisory lock', () => {
       verifiedCount: 0,
       totalChecked: 0,
       distributedCount: 0,
-      alreadyProcessedCount: 0
+      alreadyProcessedCount: 0,
+      verificationFailedCount: 0
     });
     expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
     expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
@@ -124,7 +125,8 @@ describe('SnapshotService runDailyProcess advisory lock', () => {
       verifiedCount: 0,
       totalChecked: 0,
       distributedCount: 0,
-      alreadyProcessedCount: 0
+      alreadyProcessedCount: 0,
+      verificationFailedCount: 0
     });
     expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
     expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
@@ -192,6 +194,14 @@ describe('SnapshotService runDailyProcess full referral flow', () => {
             wallet_address: '0xreferred',
             holdingDate: 1
           }
+        },
+        {
+          id: 124,
+          referred: {
+            id: 3,
+            wallet_address: '0xfailed',
+            holdingDate: 1
+          }
         }
       ])
       .mockResolvedValueOnce([{ id: 123 }]);
@@ -203,7 +213,9 @@ describe('SnapshotService runDailyProcess full referral flow', () => {
     });
     mockPrisma.user.update.mockResolvedValue({});
     mockPrisma.pointHistory.createMany.mockResolvedValue({});
-    mockGetTokenBalance.mockResolvedValue(10000n * (10n ** 9n));
+    mockGetTokenBalance
+      .mockResolvedValueOnce(10000n * (10n ** 9n))
+      .mockRejectedValueOnce(new Error('token_balance_failed'));
   });
 
   it('runs cleanup, snapshot verification, and reward distribution under one daily lock', async () => {
@@ -212,7 +224,8 @@ describe('SnapshotService runDailyProcess full referral flow', () => {
     expect(result).toEqual({
       cleanedCount: 2,
       verifiedCount: 1,
-      totalChecked: 1,
+      totalChecked: 2,
+      verificationFailedCount: 1,
       distributedCount: 1,
       alreadyProcessedCount: 0
     });

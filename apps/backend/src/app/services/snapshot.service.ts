@@ -114,12 +114,13 @@ export class SnapshotService {
   static async runDailySnapshot(): Promise<{
     verifiedCount: number;
     totalChecked: number;
+    verificationFailedCount: number;
   }> {
     try {
 
       if (!TOKEN_CONTRACT_ADDRESS) {
         safeLogWarn('snapshot_token_contract_missing', new Error('Token contract address is not configured'));
-        return { verifiedCount: 0, totalChecked: 0 };
+        return { verifiedCount: 0, totalChecked: 0, verificationFailedCount: 0 };
       }
 
       // Get all pending referrals that haven't expired
@@ -138,6 +139,7 @@ export class SnapshotService {
       });
 
       let verifiedCount = 0;
+      let verificationFailedCount = 0;
 
       for (const referral of pendingReferrals) {
         const user = referral.referred;
@@ -167,6 +169,7 @@ export class SnapshotService {
           } else {
           }
         } catch (error) {
+          verificationFailedCount++;
           safeLogError('snapshot_check_token_balance', error, { userId: user.id, referralId: referral.id });
           // Continue with other referrals
         }
@@ -175,7 +178,8 @@ export class SnapshotService {
 
       return {
         verifiedCount,
-        totalChecked: pendingReferrals.length
+        totalChecked: pendingReferrals.length,
+        verificationFailedCount
       };
     } catch (error) {
       safeLogError('snapshot_run_daily', error);
@@ -266,6 +270,7 @@ export class SnapshotService {
     distributedCount: number;
     alreadyProcessedCount: number;
     totalChecked: number;
+    verificationFailedCount: number;
   }> {
     try {
       const dailyLockResult = await withPostgresAdvisoryJobLock(
@@ -279,6 +284,7 @@ export class SnapshotService {
             cleanedCount: cleanupResult.cleanedCount,
             verifiedCount: snapshotResult.verifiedCount,
             totalChecked: snapshotResult.totalChecked,
+            verificationFailedCount: snapshotResult.verificationFailedCount,
             distributedCount: rewardResult.distributedCount,
             alreadyProcessedCount: rewardResult.alreadyProcessedCount
           };
@@ -292,7 +298,8 @@ export class SnapshotService {
           verifiedCount: 0,
           distributedCount: 0,
           alreadyProcessedCount: 0,
-          totalChecked: 0
+          totalChecked: 0,
+          verificationFailedCount: 0
         };
     } catch (error) {
       safeLogError('snapshot_daily_referral_process', error);
