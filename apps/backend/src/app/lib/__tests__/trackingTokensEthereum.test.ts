@@ -6,7 +6,8 @@ const mockPrisma = {
     },
     tokenDetail: {
         upsert: jest.fn()
-    }
+    },
+    $transaction: jest.fn()
 };
 const mockAxiosGetWithTimeout = jest.fn();
 const mockWithRpcReadTimeout = jest.fn();
@@ -15,6 +16,7 @@ const mockCalculateScarcityScore = jest.fn();
 const mockSafeLogError = jest.fn();
 const mockJsonRpcProvider = jest.fn();
 const mockContract = jest.fn();
+const mockTransactionalPrizeUpdate = jest.fn();
 
 jest.mock('../../db/prisma_client', () => ({
     __esModule: true,
@@ -56,7 +58,7 @@ jest.mock('../../utils/safeLogger', () => ({
     safeLogError: mockSafeLogError
 }));
 
-import { registerAllEthereumTokens } from '../trackingTokensEthereum';
+import { registerAllEthereumTokens, setProbability } from '../trackingTokensEthereum';
 
 describe('registerAllEthereumTokens batch failure reporting', () => {
     beforeEach(() => {
@@ -87,5 +89,37 @@ describe('registerAllEthereumTokens batch failure reporting', () => {
             'register_all_ethereum_tokens',
             expect.any(Error)
         );
+    });
+});
+
+describe('setProbability transaction boundary', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockPrisma.prize.findMany.mockResolvedValue([
+            { id: 1, quantity: 10, price: 2, balance: 100, decimals: 2 },
+            { id: 2, quantity: 4, price: 2, balance: 100, decimals: 2 }
+        ]);
+        mockPrisma.$transaction.mockImplementation(async (callback: any) =>
+            callback({ prize: { update: mockTransactionalPrizeUpdate } })
+        );
+        mockTransactionalPrizeUpdate.mockResolvedValue({});
+    });
+
+    it('updates all active prizes inside one database transaction', async () => {
+        await setProbability();
+
+        expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
+        expect(mockTransactionalPrizeUpdate).toHaveBeenCalledTimes(2);
+        expect(mockPrisma.prize.update).not.toHaveBeenCalled();
+    });
+
+    it('propagates a transactional update failure instead of reporting success', async () => {
+        const updateError = new Error('probability update failed');
+        mockTransactionalPrizeUpdate
+            .mockResolvedValueOnce({})
+            .mockRejectedValueOnce(updateError);
+
+        await expect(setProbability()).rejects.toThrow('probability update failed');
+        expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
     });
 });

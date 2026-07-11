@@ -236,24 +236,26 @@ export const setProbability = async () => {
         }
     });
     const probability = 100 / prizes.length;
-    for (const prize of prizes) {
-        const onetimeBalance = prize.quantity / (prize.price || 1);
-        const real_balance = prize.balance / (10 ** prize.decimals);
-        if (onetimeBalance >= real_balance) {
-            prize.probability = 0.0001;
-        } else {
-            prize.probability = probability;
+    await prisma.$transaction(async tx => {
+        for (const prize of prizes) {
+            const onetimeBalance = prize.quantity / (prize.price || 1);
+            const real_balance = prize.balance / (10 ** prize.decimals);
+            if (onetimeBalance >= real_balance) {
+                prize.probability = 0.0001;
+            } else {
+                prize.probability = probability;
+            }
+            const updatedData = {
+                ...prize,
+            };
+            await tx.prize.update({
+                where: {
+                    id: prize.id
+                },
+                data: updatedData
+            });
         }
-        const updatedData = {
-            ...prize,
-        };
-        await prisma.prize.update({
-            where: {
-                id: prize.id
-            },
-            data: updatedData
-        });
-    }
+    });
 };
 
 // Function to get 24h transaction count from Etherscan API
