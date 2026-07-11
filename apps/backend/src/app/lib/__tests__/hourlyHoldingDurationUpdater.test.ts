@@ -9,6 +9,7 @@ const mockPrisma = {
 };
 
 const mockSafeLogError = jest.fn();
+const mockIoEmit = jest.fn();
 
 jest.mock('../../db/prisma_client', () => ({
     __esModule: true,
@@ -21,7 +22,7 @@ jest.mock('../../utils/safeLogger', () => ({
 
 jest.mock('../../index', () => ({
     io: {
-        emit: jest.fn()
+        emit: mockIoEmit
     }
 }));
 
@@ -41,7 +42,9 @@ describe('updateAllUsersHoldingDuration', () => {
         ]);
         mockPrisma.holdDateHistory.findMany.mockRejectedValue(historyError);
 
-        await expect(updateAllUsersHoldingDuration()).resolves.toBeUndefined();
+        await expect(updateAllUsersHoldingDuration()).rejects.toThrow(
+            'hourly_holding_duration_update_partial_failure:1'
+        );
 
         expect(mockPrisma.user.update).not.toHaveBeenCalled();
         expect(mockSafeLogError).toHaveBeenCalledWith(
@@ -68,6 +71,28 @@ describe('updateAllUsersHoldingDuration', () => {
             'update_all_users_holding_duration',
             discoveryError,
             { errorTime: expect.any(String) }
+        );
+    });
+
+    it('reports partial user update failures instead of announcing completion', async () => {
+        const updateError = new Error('user_update_failed');
+        const userId = 7;
+
+        mockPrisma.user.findMany.mockResolvedValue([
+            { id: userId, wallet_address: '0xuser' }
+        ]);
+        mockPrisma.holdDateHistory.findMany.mockResolvedValue([]);
+        mockPrisma.user.update.mockRejectedValue(updateError);
+
+        await expect(updateAllUsersHoldingDuration()).rejects.toThrow(
+            'hourly_holding_duration_update_partial_failure:1'
+        );
+
+        expect(mockIoEmit).not.toHaveBeenCalled();
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'update_user_holding_duration',
+            updateError,
+            { userId }
         );
     });
 });

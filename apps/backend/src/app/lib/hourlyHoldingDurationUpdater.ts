@@ -130,6 +130,10 @@ export const updateAllUsersHoldingDuration = async (): Promise<void> => {
             }
         }
 
+        if (failedCount > 0) {
+            throw new Error(`hourly_holding_duration_update_partial_failure:${failedCount}`);
+        }
+
         const processingTime = ((Date.now() - startTime) / 1000).toFixed(2);
 
 
