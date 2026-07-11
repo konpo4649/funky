@@ -673,7 +673,12 @@ export const isSixHourUpdateRunning = () => {
 };
 
 // Weekly bonus function (simplified from mode 3)
-export const processWeeklyBonus = async () => {
+export type WeeklyBonusResult = {
+    processedUserCount: number;
+    failedUserCount: number;
+};
+
+export const processWeeklyBonus = async (): Promise<WeeklyBonusResult> => {
     try {
         const users = await prisma.user.findMany({
             select: {
@@ -683,12 +688,11 @@ export const processWeeklyBonus = async () => {
         });
 
         if (!users.length) {
-            return;
+            return { processedUserCount: 0, failedUserCount: 0 };
         }
 
-
-        await Promise.all(
-            users.map(async (user: any, index: number) => {
+        const results = await Promise.all(
+            users.map(async (user: any) => {
                 try {
                     // Get current balance using QuickNode RPC (with Etherscan fallback)
                     const tokenBalanceBaseUnits = await tokenBalanceService.getTokenBalance(user.wallet_address);
@@ -765,14 +769,22 @@ export const processWeeklyBonus = async () => {
                             await handleUserTickets(user.id, smallestTicket);
                         }
                     }
+
+                    return 'processed' as const;
                 } catch (error) {
                     safeLogError('process_weekly_bonus_user', error, { userId: user.id });
+                    return 'failed' as const;
                 }
             })
         );
 
+        return {
+            processedUserCount: results.filter((result) => result === 'processed').length,
+            failedUserCount: results.filter((result) => result === 'failed').length
+        };
     } catch (error) {
         safeLogError('process_weekly_bonus', error);
+        throw error;
     }
 };
 

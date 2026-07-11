@@ -82,7 +82,8 @@ import {
   checkingHoldingDateFromOnChain,
   handleUserTickets,
   persistHoldDateRecalculation,
-  processSixHourTokenBalance
+  processSixHourTokenBalance,
+  processWeeklyBonus
 } from '../trackingTokenBalanceEthereum';
 import { safeLogError } from '../../utils/safeLogger';
 
@@ -218,6 +219,36 @@ describe('six-hour token balance failure boundary', () => {
     expect(safeLogError).toHaveBeenCalledWith(
       'update_six_hour_token_balance_user',
       error,
+      { userId: 7 }
+    );
+  });
+});
+
+describe('weekly bonus failure boundary', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockPrisma.user.findMany.mockResolvedValue([
+      { id: 7, wallet_address: '0xFailedUser' },
+      { id: 8, wallet_address: '0xSuccessfulUser' }
+    ]);
+    mockGetTokenBalance
+      .mockRejectedValueOnce(new Error('weekly_bonus_balance_failed'))
+      .mockResolvedValueOnce(100n);
+    mockPrisma.ownedToken.findFirst.mockResolvedValue(null);
+    mockPrisma.ownedToken.update.mockResolvedValue({});
+    mockPrisma.lotteryTickets.findMany.mockResolvedValue([]);
+  });
+
+  it('returns per-user failure counts instead of hiding partial completion', async () => {
+    const result = await processWeeklyBonus();
+
+    expect(result).toEqual({
+      processedUserCount: 1,
+      failedUserCount: 1
+    });
+    expect(safeLogError).toHaveBeenCalledWith(
+      'process_weekly_bonus_user',
+      expect.any(Error),
       { userId: 7 }
     );
   });

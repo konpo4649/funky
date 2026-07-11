@@ -27,7 +27,10 @@ export {};
 const mockStartRealtimeEventListener = jest.fn();
 const mockStopRealtimeEventListener = jest.fn().mockResolvedValue(undefined);
 const mockProcessSixHourTokenBalance = jest.fn();
-const mockProcessWeeklyBonus = jest.fn();
+const mockProcessWeeklyBonus = jest.fn().mockResolvedValue({
+    processedUserCount: 0,
+    failedUserCount: 0
+});
 const mockSetProbability = jest.fn();
 const mockSafeLogError = jest.fn();
 
@@ -195,6 +198,35 @@ describe('tracking service startup boundary', () => {
         expect(weeklyBonusTask.callback()).toBeUndefined();
         await new Promise<void>((resolve) => setImmediate(resolve));
         expect(mockProcessWeeklyBonus).toHaveBeenCalledTimes(1);
+
+        await stopTrackingSchedulers();
+    });
+
+    it('logs weekly bonus partial failures at the scheduler boundary', async () => {
+        mockProcessWeeklyBonus.mockResolvedValue({
+            processedUserCount: 1,
+            failedUserCount: 1
+        });
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const weeklyBonusTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 0 * * 1'
+        );
+
+        if (!weeklyBonusTask) {
+            throw new Error('weekly bonus scheduler task was not registered');
+        }
+
+        expect(weeklyBonusTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'tracking_weekly_bonus_partial_failure',
+            expect.any(Error),
+            { failedUserCount: 1, processedUserCount: 1 }
+        );
 
         await stopTrackingSchedulers();
     });
