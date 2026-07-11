@@ -2,6 +2,7 @@ import express from 'express';
 const request = require('supertest');
 
 const mockPrisma = {
+  $transaction: jest.fn(),
   $queryRaw: jest.fn(),
   ownedToken: {
     findUnique: jest.fn()
@@ -71,6 +72,7 @@ const createApp = () => {
 describe('lottery user routes authorization', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockPrisma.$transaction.mockImplementation(async (callback: any) => callback(mockPrisma));
     mockPrisma.user.findUnique.mockResolvedValue({
       id: 1,
       claimTickets: 3,
@@ -302,6 +304,41 @@ describe('lottery user routes authorization', () => {
 
     expect(response.status).toBe(403);
     expect(mockPrisma.lotteryTickets.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps admin lottery ticket writes inside one database transaction', async () => {
+    mockPrisma.lotteryTickets.findFirst.mockResolvedValue(null);
+    mockPrisma.lotteryTickets.create.mockResolvedValue({});
+    mockPrisma.user.update.mockResolvedValue({});
+
+    const response = await request(createApp())
+      .post('/admin/user/lottery/ticket')
+      .set('Authorization', 'Bearer admin-token')
+      .send({ id: 1, ticketCount: 2 });
+
+    expect(response.status).toBe(200);
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.lotteryTickets.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: 1,
+        ticket: 2
+      })
+    });
+    expect(mockPrisma.user.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns failure when the atomic admin lottery ticket transaction fails', async () => {
+    const error = new Error('lottery_ticket_transaction_failed');
+    mockPrisma.$transaction.mockRejectedValueOnce(error);
+
+    const response = await request(createApp())
+      .post('/admin/user/lottery/ticket')
+      .set('Authorization', 'Bearer admin-token')
+      .send({ id: 1, ticketCount: 2 });
+
+    expect(response.status).toBe(500);
+    expect(mockPrisma.lotteryTickets.create).not.toHaveBeenCalled();
+    expect(mockPrisma.user.update).not.toHaveBeenCalled();
   });
 
   it('does not distribute all-user tickets without admin authentication even if adminKey is provided', async () => {

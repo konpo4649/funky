@@ -147,59 +147,62 @@ export class LotteryController {
         }
 
         try {
-            const user = await prisma.lotteryTickets.findFirst({
-                where: { userId: Number(id) }
-            });
-
-            const now = moment.utc();
-            const startOfDay = now.clone().startOf('day').toDate();
-            const endOfDay = now.clone().endOf('day').toDate();
-
-            if (!user) {
-                await prisma.lotteryTickets.create({
-                    data: {
-                        userId: Number(id),
-                        ticket: Number(ticketCount),
-                        receivedDate: now.toDate()
-                    }
-                });
-            } else {
-                const todayTicket = await prisma.lotteryTickets.findFirst({
-                    where: {
-                        userId: user.userId,
-                        receivedDate: {
-                            gte: startOfDay,
-                            lte: endOfDay
-                        }
-                    }
+            await prisma.$transaction(async (tx) => {
+                const user = await tx.lotteryTickets.findFirst({
+                    where: { userId: Number(id) }
                 });
 
-                if (todayTicket) {
-                    await prisma.lotteryTickets.update({
-                        where: { id: todayTicket.id },
-                        data: {
-                            ticket: { increment: Number(ticketCount) },
-                            receivedDate: now.toDate()
-                        }
-                    });
-                } else {
-                    await prisma.lotteryTickets.create({
+                const now = moment.utc();
+                const startOfDay = now.clone().startOf('day').toDate();
+                const endOfDay = now.clone().endOf('day').toDate();
+
+                if (!user) {
+                    await tx.lotteryTickets.create({
                         data: {
                             userId: Number(id),
                             ticket: Number(ticketCount),
                             receivedDate: now.toDate()
                         }
                     });
-                }
-            }
-            await prisma.user.update({
-                where: {id: id},
-                data : {
-                    tickets: {
-                        increment: ticketCount
+                } else {
+                    const todayTicket = await tx.lotteryTickets.findFirst({
+                        where: {
+                            userId: user.userId,
+                            receivedDate: {
+                                gte: startOfDay,
+                                lte: endOfDay
+                            }
+                        }
+                    });
+
+                    if (todayTicket) {
+                        await tx.lotteryTickets.update({
+                            where: { id: todayTicket.id },
+                            data: {
+                                ticket: { increment: Number(ticketCount) },
+                                receivedDate: now.toDate()
+                            }
+                        });
+                    } else {
+                        await tx.lotteryTickets.create({
+                            data: {
+                                userId: Number(id),
+                                ticket: Number(ticketCount),
+                                receivedDate: now.toDate()
+                            }
+                        });
                     }
                 }
-            })
+
+                await tx.user.update({
+                    where: { id: id },
+                    data: {
+                        tickets: {
+                            increment: ticketCount
+                        }
+                    }
+                });
+            });
             return res.status(200).json({ success: true, message: 'Saved!' });
         } catch (error) {
             safeLogError('lottery_add_ticket', error);
