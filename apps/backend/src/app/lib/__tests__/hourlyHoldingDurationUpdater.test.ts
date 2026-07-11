@@ -95,4 +95,20 @@ describe('updateAllUsersHoldingDuration', () => {
             { userId }
         );
     });
+
+    it('logs websocket notification failures without failing completed data updates', async () => {
+        const notificationError = new Error('websocket_emit_failed');
+        mockPrisma.user.findMany.mockResolvedValue([]);
+        mockIoEmit.mockImplementationOnce(() => {
+            throw notificationError;
+        });
+
+        await expect(updateAllUsersHoldingDuration()).resolves.toBeUndefined();
+
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'hourly_holding_duration_websocket_notification',
+            notificationError,
+            { event: 'hourly-holding-duration-updated' }
+        );
+    });
 });

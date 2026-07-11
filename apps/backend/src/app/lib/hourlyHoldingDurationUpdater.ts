@@ -151,7 +151,11 @@ export const updateAllUsersHoldingDuration = async (): Promise<void> => {
             });
 
         } catch (error) {
-
+            safeLogError(
+                'hourly_holding_duration_websocket_notification',
+                error,
+                { event: 'hourly-holding-duration-updated' }
+            );
         }
 
     } catch (error) {
