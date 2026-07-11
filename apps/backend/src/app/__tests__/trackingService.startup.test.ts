@@ -27,6 +27,7 @@ export {};
 const mockStartRealtimeEventListener = jest.fn();
 const mockStopRealtimeEventListener = jest.fn().mockResolvedValue(undefined);
 const mockProcessSixHourTokenBalance = jest.fn();
+const mockProcessWeeklyBonus = jest.fn();
 const mockSetProbability = jest.fn();
 const mockSafeLogError = jest.fn();
 
@@ -61,7 +62,7 @@ jest.mock('../db/prisma_client', () => ({
 
 jest.mock('../lib/trackingTokenBalanceEthereum', () => ({
     processSixHourTokenBalance: mockProcessSixHourTokenBalance,
-    processWeeklyBonus: jest.fn()
+    processWeeklyBonus: mockProcessWeeklyBonus
 }));
 
 jest.mock('../lib/trackingTokensEthereum', () => ({
@@ -141,12 +142,12 @@ describe('tracking service startup boundary', () => {
 
         startTrackingSchedulers();
 
-        expect(mockSchedule).toHaveBeenCalledTimes(9);
+        expect(mockSchedule).toHaveBeenCalledTimes(10);
         expect(mockStartRealtimeEventListener).toHaveBeenCalledTimes(1);
 
         startTrackingSchedulers();
 
-        expect(mockSchedule).toHaveBeenCalledTimes(9);
+        expect(mockSchedule).toHaveBeenCalledTimes(10);
         expect(mockStartRealtimeEventListener).toHaveBeenCalledTimes(1);
 
         await stopTrackingSchedulers();
@@ -174,6 +175,26 @@ describe('tracking service startup boundary', () => {
             'tracking_six_hour_token_balance',
             error
         );
+
+        await stopTrackingSchedulers();
+    });
+
+    it('registers and runs the weekly bonus schedule on Monday at midnight UTC', async () => {
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const weeklyBonusTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 0 * * 1'
+        );
+
+        if (!weeklyBonusTask) {
+            throw new Error('weekly bonus scheduler task was not registered');
+        }
+
+        expect(weeklyBonusTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(mockProcessWeeklyBonus).toHaveBeenCalledTimes(1);
 
         await stopTrackingSchedulers();
     });

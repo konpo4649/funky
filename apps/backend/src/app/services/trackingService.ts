@@ -143,10 +143,9 @@ export const startTrackingSchedulers = (): void => {
         }
     });
     // Weekly bonus schedule - runs every Monday at midnight UTC
-    // cron.schedule('0 0 * * 1', async () => {
-    //     const currentTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
-    //     await processWeeklyBonus();
-    // }, { timezone: "UTC" });
+    scheduleTrackingTask('0 0 * * 1', async () => {
+        await processWeeklyBonus();
+    });
 
     // Set probability of prize every custom interval
     scheduleTrackingTask('0 */8 * * *', async () => {
