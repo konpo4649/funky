@@ -27,6 +27,7 @@ export {};
 const mockStartRealtimeEventListener = jest.fn();
 const mockStopRealtimeEventListener = jest.fn().mockResolvedValue(undefined);
 const mockProcessSixHourTokenBalance = jest.fn();
+const mockSetProbability = jest.fn();
 const mockSafeLogError = jest.fn();
 
 const mockPrisma = {
@@ -64,7 +65,7 @@ jest.mock('../lib/trackingTokenBalanceEthereum', () => ({
 }));
 
 jest.mock('../lib/trackingTokensEthereum', () => ({
-    setProbability: jest.fn(),
+    setProbability: mockSetProbability,
     registerAllEthereumTokens: jest.fn()
 }));
 
@@ -167,10 +168,38 @@ describe('tracking service startup boundary', () => {
             throw new Error('six-hour scheduler task was not registered');
         }
 
-        await expect(sixHourTask.callback()).resolves.toBeUndefined();
+        expect(sixHourTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
         expect(mockSafeLogError).toHaveBeenCalledWith(
             'tracking_six_hour_token_balance',
             error
+        );
+
+        await stopTrackingSchedulers();
+    });
+
+    it('logs uncaught scheduled task failures without rejecting the cron callback', async () => {
+        const error = new Error('probability_update_failed');
+        mockSetProbability.mockRejectedValue(error);
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const probabilityTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 */8 * * *'
+        );
+
+        if (!probabilityTask) {
+            throw new Error('probability scheduler task was not registered');
+        }
+
+        expect(probabilityTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'tracking_scheduled_task',
+            error,
+            { expression: '0 */8 * * *' }
         );
 
         await stopTrackingSchedulers();

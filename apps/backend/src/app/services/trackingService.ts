@@ -29,15 +29,28 @@ import { safeLogError } from '../utils/safeLogger';
 type TrackingScheduledTask = cron.ScheduledTask & {
     destroy?: () => void;
 };
+type TrackingTask = () => void | Promise<void>;
 
 let trackingSchedulersStarted = false;
 let trackingSchedulerTasks: TrackingScheduledTask[] = [];
 
 const scheduleTrackingTask = (
     expression: string,
-    task: Parameters<typeof cron.schedule>[1]
+    task: TrackingTask
 ): TrackingScheduledTask => {
-    const scheduledTask = cron.schedule(expression, task, {
+    const guardedTask = () => {
+        try {
+            const result = task();
+            if (result instanceof Promise) {
+                void result.catch(error => {
+                    safeLogError('tracking_scheduled_task', error, { expression });
+                });
+            }
+        } catch (error) {
+            safeLogError('tracking_scheduled_task', error, { expression });
+        }
+    };
+    const scheduledTask = cron.schedule(expression, guardedTask, {
         timezone: 'UTC'
     }) as TrackingScheduledTask;
     trackingSchedulerTasks.push(scheduledTask);
