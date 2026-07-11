@@ -748,10 +748,13 @@ export class PrizeController {
                 }
             });
             if (!data) {
-                res.status(404).json({ error: 'Not found' });
+                return res.status(404).json({ error: 'Not found' });
             }
-            res.status(200).json({ success: true, data: data });
-        } catch (err) { }
+            return res.status(200).json({ success: true, data: data });
+        } catch (err) {
+            safeLogError('Prize edit lookup', err, { prizeId: Number(prize_id) });
+            return res.status(500).json({ error: 'Error fetching prize' });
+        }
     }
 
     static async deletePrize(req: Request, res: Response) {

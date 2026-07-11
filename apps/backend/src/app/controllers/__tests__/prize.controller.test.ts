@@ -10,6 +10,7 @@ const mockPrisma = {
   },
   prize: {
     findMany: jest.fn(),
+    findFirst: jest.fn(),
     update: jest.fn(),
     updateMany: jest.fn()
   },
@@ -1704,5 +1705,37 @@ describe('PrizeController.distributeTicketToAllUser safe logging', () => {
       message: 'Tickets distributed successfully'
     });
     consoleWarnSpy.mockRestore();
+  });
+});
+
+describe('PrizeController.getEditPrize', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('returns one 404 response when the prize does not exist', async () => {
+    mockPrisma.prize.findFirst.mockResolvedValue(null);
+    const res = createResponse();
+
+    await PrizeController.getEditPrize({ params: { prize_id: '999' } } as any, res);
+
+    expect(mockPrisma.prize.findFirst).toHaveBeenCalledWith({ where: { id: 999 } });
+    expect(res.status).toHaveBeenCalledTimes(1);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.json).toHaveBeenCalledTimes(1);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Not found' });
+  });
+
+  it('returns a safe 500 response when the prize lookup fails', async () => {
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockPrisma.prize.findFirst.mockRejectedValue(new Error('raw prize lookup failure'));
+    const res = createResponse();
+
+    await PrizeController.getEditPrize({ params: { prize_id: '999' } } as any, res);
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Error fetching prize' });
+    expect(JSON.stringify(res.json.mock.calls[0][0])).not.toContain('raw prize lookup failure');
+    consoleErrorSpy.mockRestore();
   });
 });
