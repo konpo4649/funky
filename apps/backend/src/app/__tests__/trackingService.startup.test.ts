@@ -178,6 +178,11 @@ describe('tracking service startup boundary', () => {
             'tracking_six_hour_token_balance',
             error
         );
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'tracking_scheduled_task',
+            error,
+            { expression: '0 */6 * * *' }
+        );
 
         await stopTrackingSchedulers();
     });

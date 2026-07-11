@@ -72,6 +72,7 @@ export const startTrackingSchedulers = (): void => {
             await processSixHourTokenBalance();
         } catch (error) {
             safeLogError('tracking_six_hour_token_balance', error);
+            throw error;
         }
     });
     // ============================================================================
