@@ -69,6 +69,7 @@ import {
   calculateMinimumBalance,
   calculateWeightedAverageHoldingDate,
   checkingHoldingDateFromOnChain,
+  handleUserTickets,
   persistHoldDateRecalculation
 } from '../trackingTokenBalanceEthereum';
 import { safeLogError } from '../../utils/safeLogger';
@@ -139,6 +140,28 @@ const makeHistoryRow = (tx_hash: string) => ({
   tx_hash,
   purchase_amount: new Prisma.Decimal('1.25'),
   purchase_date: new Date('2026-05-24T00:00:00.000Z')
+});
+
+describe('ticket lifecycle failure propagation', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('propagates a non-retryable transaction failure to the caller', async () => {
+    const error = new Error('ticket persistence failed');
+    mockPrisma.$transaction.mockRejectedValue(error);
+
+    await expect(handleUserTickets(7, 4)).rejects.toBe(error);
+    expect(safeLogError).toHaveBeenCalledWith('handle_user_tickets', error, { userId: 7 });
+  });
+
+  it('retries P2034 once and propagates the conflict when the retry also fails', async () => {
+    const error = Object.assign(new Error('write conflict'), { code: 'P2034' });
+    mockPrisma.$transaction.mockRejectedValue(error);
+
+    await expect(handleUserTickets(7, 4)).rejects.toBe(error);
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('token amount precision helpers', () => {

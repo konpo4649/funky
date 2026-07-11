@@ -24,97 +24,99 @@ type HoldDatePersistenceClient = {
     $transaction<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T>;
 };
 
-// Add tickets to claim the user's claim tickets.
-const handleUserTickets = async (userId: number, ticketCount: number) => {
-    const now = moment.utc();
-    const startOfDay = now.clone().startOf('day').toDate();
-    const endOfDay = now.clone().endOf('day').toDate();
+const MAX_SERIALIZABLE_RETRIES = 1;
 
-    try {
+const isSerializableTransactionConflict = (error: unknown): boolean => (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 'P2034'
+);
 
-        const todayTicket = await prisma.lotteryTickets.findFirst({
-            where: {
-                userId: Number(userId),
-                receivedDate: { gte: startOfDay.toISOString(), lte: endOfDay.toISOString() },
-            },
-        });
+// Add tickets to claim the user's claim tickets and expire old distributions atomically.
+export const handleUserTickets = async (userId: number, ticketCount: number) => {
+    let attempt = 0;
 
-        if (todayTicket) {
-            await prisma.lotteryTickets.update({
-                where: { id: todayTicket.id },
-                data: { ticket: { increment: ticketCount } },
-            });
-        } else {
-            await prisma.lotteryTickets.create({
-                data: {
-                    userId: Number(userId),
-                    ticket: ticketCount,
-                    receivedDate: moment.utc().toDate()
-                },
-            });
-        }
+    while (attempt <= MAX_SERIALIZABLE_RETRIES) {
+        try {
+            const now = moment.utc();
+            const startOfDay = now.clone().startOf('day').toDate();
+            const endOfDay = now.clone().endOf('day').toDate();
 
-        await prisma.user.update({
-            where: { id: userId },
-            data: {
-                claimTickets: {
-                    increment: ticketCount
+            await prisma.$transaction(async (tx) => {
+                const todayTicket = await tx.lotteryTickets.findFirst({
+                    where: {
+                        userId: Number(userId),
+                        receivedDate: { gte: startOfDay.toISOString(), lte: endOfDay.toISOString() },
+                    },
+                });
+
+                if (todayTicket) {
+                    await tx.lotteryTickets.update({
+                        where: { id: todayTicket.id },
+                        data: { ticket: { increment: ticketCount } },
+                    });
+                } else {
+                    await tx.lotteryTickets.create({
+                        data: {
+                            userId: Number(userId),
+                            ticket: ticketCount,
+                            receivedDate: now.toDate()
+                        },
+                    });
                 }
-            }
-        });
 
-        //The claim tickets will expire if not used within 14 days after they are distributed.
-        const userTickets = await prisma.lotteryTickets.findMany({
-            where: { userId: Number(userId) },
-            orderBy: { receivedDate: 'desc' },
-        });
+                await tx.user.update({
+                    where: { id: userId },
+                    data: { claimTickets: { increment: ticketCount } }
+                });
 
-        if (userTickets.length > 7) {
-            // Keep only the 7 most recent tickets (since they're ordered by receivedDate desc)
-            const ticketsToDelete = userTickets.slice(7);
+                const userTickets = await tx.lotteryTickets.findMany({
+                    where: { userId: Number(userId) },
+                    orderBy: { receivedDate: 'desc' },
+                });
 
-            // Calculate the total ticket count to be removed
-            const totalTicketsToRemove = ticketsToDelete.reduce((sum: number, ticket: typeof ticketsToDelete[0]) => sum + ticket.ticket, 0);
+                if (userTickets.length <= 7) {
+                    return;
+                }
 
-            // Log how many tickets will be deleted
-
-            if (totalTicketsToRemove > 0) {
-                // Delete each ticket record
-                await Promise.all(
-                    ticketsToDelete.map((ticket: typeof ticketsToDelete[0]) =>
-                        prisma.lotteryTickets.delete({ where: { id: ticket.id } })
-                    )
+                const ticketsToDelete = userTickets.slice(7);
+                const totalTicketsToRemove = ticketsToDelete.reduce(
+                    (sum: number, ticket: typeof ticketsToDelete[0]) => sum + ticket.ticket,
+                    0
                 );
-                // Adjust the user's claimTickets and total tickets accordingly
-                const currentUser = await prisma.user.findUnique({
+                if (totalTicketsToRemove <= 0) {
+                    return;
+                }
+
+                await tx.lotteryTickets.deleteMany({
+                    where: {
+                        userId: Number(userId),
+                        id: { in: ticketsToDelete.map(({ id }) => id) }
+                    }
+                });
+
+                const currentUser = await tx.user.findUnique({
                     where: { id: Number(userId) },
-                    select: { claimTickets: true, tickets: true }
+                    select: { claimTickets: true }
                 });
                 if (currentUser) {
-                    if (currentUser.tickets < totalTicketsToRemove) {
-                        await prisma.user.update({
-                            where: { id: Number(userId) },
-                            data: { tickets: 0 }
-                        });
-                    } else {
-                        // Decrease the user's total tickets count
-                        await prisma.user.update({
-                            where: { id: Number(userId) },
-                            data: {
-                                tickets: {
-                                    decrement: totalTicketsToRemove
-                                }
-                            }
-
-                        });
-                    }
-                    // Decrease the user's total tickets count if there are tickets to remove
-
+                    await tx.user.update({
+                        where: { id: Number(userId) },
+                        data: { claimTickets: Math.max(0, currentUser.claimTickets - totalTicketsToRemove) }
+                    });
                 }
+            }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+            return;
+        } catch (error) {
+            if (isSerializableTransactionConflict(error) && attempt < MAX_SERIALIZABLE_RETRIES) {
+                attempt += 1;
+                continue;
             }
+            safeLogError('handle_user_tickets', error, { userId });
+            throw error;
         }
-    } catch (error) {
-        safeLogError('handle_user_tickets', error, { userId });
     }
 };
 
