@@ -256,7 +256,7 @@ const getTokenTransactions = async (walletAddress: string, tokenAddress: string,
             tokenAddressPrefix: tokenAddress.slice(0, 10),
             hours
         });
-        return [];
+        throw error;
     }
 };
 

@@ -222,6 +222,47 @@ describe('six-hour token balance failure boundary', () => {
       { userId: 7 }
     );
   });
+
+  it('reports transaction history failures instead of calculating from an empty set', async () => {
+    const error = new Error('six_hour_transaction_history_failed');
+    jest.setSystemTime(new Date('2026-07-12T22:00:00.000Z'));
+    mockPrisma.user.findMany.mockResolvedValue([
+      {
+        id: 7,
+        wallet_address: '0xUserWallet',
+        held_amount: 0,
+        held_updates: 0,
+        holdingDate: 0
+      }
+    ]);
+    mockGetTokenBalance.mockResolvedValue(10000n * 10n ** 18n);
+    mockPrisma.ownedToken.findUnique.mockResolvedValue({
+      dailyCheckTimes: 0,
+      tallyTokenBalance: 0,
+      sixHourTokenBalance: 0
+    });
+    mockGetTokenTransactions.mockRejectedValue(error);
+
+    await expect(processSixHourTokenBalance()).rejects.toThrow(
+      'six_hour_token_balance_partial_failure:1'
+    );
+
+    expect(mockIoEmit).not.toHaveBeenCalled();
+    expect(safeLogError).toHaveBeenCalledWith(
+      'fetch_recent_token_transactions',
+      error,
+      {
+        walletAddressPrefix: '0xUserWall',
+        tokenAddressPrefix: '0xtoken',
+        hours: 24
+      }
+    );
+    expect(safeLogError).toHaveBeenCalledWith(
+      'update_six_hour_token_balance_user',
+      error,
+      { userId: 7 }
+    );
+  });
 });
 
 describe('weekly bonus failure boundary', () => {
