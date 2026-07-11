@@ -298,6 +298,7 @@ export class LotteryController {
             const now = moment.utc();
             const startOfDay = now.clone().startOf('day').toDate();
             const endOfDay = now.clone().endOf('day').toDate();
+            let failedUserCount = 0;
 
             await Promise.all(
                 users.map(async ({ id, wallet_address }: { id: number, wallet_address: string }) => {
@@ -349,12 +350,22 @@ export class LotteryController {
                             });
                         }
                     } catch (e) {
+                        failedUserCount += 1;
                         safeLogWarn('lottery_distribute_ticket_user', e, { userId: id });
                     }
                 })
             );
 
-            res.status(200).json({ success: true, message: 'Tickets distributed successfully.' });
+            if (failedUserCount > 0) {
+                return res.status(207).json({
+                    success: false,
+                    partialSuccess: true,
+                    failedUserCount,
+                    message: 'Tickets distributed with partial failures.'
+                });
+            }
+
+            return res.status(200).json({ success: true, message: 'Tickets distributed successfully.' });
         } catch (e) {
             safeLogError('lottery_distribute_tickets', e);
             res.status(500).json({ success: false, message: 'Failed to distribute tickets.' });

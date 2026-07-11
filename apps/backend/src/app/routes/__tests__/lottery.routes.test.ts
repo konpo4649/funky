@@ -348,6 +348,40 @@ describe('lottery user routes authorization', () => {
     }));
   });
 
+  it('reports partial failure when one user cannot receive a ticket', async () => {
+    const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockPrisma.user.findMany.mockResolvedValue([
+      { id: 1, wallet_address: '0xfirst' },
+      { id: 2, wallet_address: '0xsecond' }
+    ]);
+    mockPrisma.lotteryTickets.findFirst.mockResolvedValue(null);
+    mockPrisma.lotteryTickets.findMany.mockResolvedValue([]);
+    (getDiscoNFTEVM as jest.Mock)
+      .mockRejectedValueOnce(new Error('raw NFT lookup failure'))
+      .mockResolvedValueOnce(2);
+
+    const response = await request(createApp())
+      .post('/alluser/distribute/ticket')
+      .set('Authorization', 'Bearer admin-token')
+      .send({});
+
+    expect(response.status).toBe(207);
+    expect(response.body).toEqual({
+      success: false,
+      partialSuccess: true,
+      failedUserCount: 1,
+      message: 'Tickets distributed with partial failures.'
+    });
+    expect(JSON.stringify(response.body)).not.toContain('raw NFT lookup failure');
+    expect(mockPrisma.lotteryTickets.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        userId: 2,
+        ticket: 2
+      })
+    }));
+    consoleWarnSpy.mockRestore();
+  });
+
   it('keeps public lottery update status limited to the update boolean', async () => {
     const response = await request(createApp()).get('/lottery/update-status');
 
