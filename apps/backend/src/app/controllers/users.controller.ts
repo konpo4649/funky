@@ -512,16 +512,18 @@ export class UserController {
                 }
             });
             if (!balance) {
-                res.status(404).json({
+                return res.status(404).json({
                     success: false,
                     msg: 'Not found the data.'
                 });
             }
-            res.status(200).json({ success: true, data: balance });
+            return res.status(200).json({ success: true, data: balance });
         } catch (e) {
-            return res
-                .status(404)
-                .json({ msg: 'An unexpected error occurred.' });
+            safeLogError('Token balance fetch', e);
+            return res.status(500).json({
+                success: false,
+                message: 'Internal server error'
+            });
         }
     }
 

@@ -192,6 +192,37 @@ describe('admin and all-user read route authorization', () => {
     });
     consoleErrorSpy.mockRestore();
   });
+
+  it('returns one 404 response when token balance is not configured', async () => {
+    mockPrisma.airdropTokens.findFirst.mockResolvedValueOnce(null);
+
+    const response = await request(createApp())
+      .get('/admin/seting/tokenbalance')
+      .set('Authorization', 'Bearer admin-token');
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({
+      success: false,
+      msg: 'Not found the data.'
+    });
+  });
+
+  it('returns a server error when token balance lookup fails', async () => {
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockPrisma.airdropTokens.findFirst.mockRejectedValueOnce(new Error('raw token balance failure'));
+
+    const response = await request(createApp())
+      .get('/admin/seting/tokenbalance')
+      .set('Authorization', 'Bearer admin-token');
+
+    expect(response.status).toBe(500);
+    expect(JSON.stringify(response.body)).not.toContain('raw token balance failure');
+    expect(response.body).toEqual({
+      success: false,
+      message: 'Internal server error'
+    });
+    consoleErrorSpy.mockRestore();
+  });
 });
 
 describe('user controller safe logging', () => {
