@@ -205,6 +205,38 @@ describe('tracking service startup boundary', () => {
         await stopTrackingSchedulers();
     });
 
+    it('propagates daily batch failures to the common scheduler boundary', async () => {
+        const error = new Error('daily_batch_failed');
+        mockPrisma.user.count.mockRejectedValue(error);
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const dailyBatchTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 22 * * *'
+        );
+
+        if (!dailyBatchTask) {
+            throw new Error('daily batch scheduler task was not registered');
+        }
+
+        expect(dailyBatchTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'tracking_daily_batch_fallback',
+            error
+        );
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'tracking_scheduled_task',
+            error,
+            { expression: '0 22 * * *' }
+        );
+
+        await stopTrackingSchedulers();
+    });
+
     it('stops registered tracking cron tasks and realtime listener', async () => {
         const { startTrackingSchedulers, stopTrackingSchedulers } =
             await import('../services/trackingService');

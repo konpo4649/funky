@@ -139,6 +139,7 @@ export const startTrackingSchedulers = (): void => {
             const errorTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
             void errorTime;
             safeLogError('tracking_daily_batch_fallback', error);
+            throw error;
         }
     });
     // Weekly bonus schedule - runs every Monday at midnight UTC
