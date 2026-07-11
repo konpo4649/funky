@@ -47,7 +47,8 @@ describe('CronService daily snapshot failure reporting', () => {
             totalChecked: 2,
             verificationFailedCount: 1,
             distributedCount: 1,
-            alreadyProcessedCount: 0
+            alreadyProcessedCount: 0,
+            distributionFailedCount: 0
         });
 
         CronService.startDailySnapshot();
@@ -70,7 +71,8 @@ describe('CronService daily snapshot failure reporting', () => {
             totalChecked: 2,
             verificationFailedCount: 0,
             distributedCount: 2,
-            alreadyProcessedCount: 0
+            alreadyProcessedCount: 0,
+            distributionFailedCount: 0
         });
 
         CronService.startDailySnapshot();
@@ -80,5 +82,28 @@ describe('CronService daily snapshot failure reporting', () => {
         await callback();
 
         expect(mockSafeLogError).not.toHaveBeenCalled();
+    });
+
+    it('logs partial distribution failures separately', async () => {
+        mockRunDailyProcess.mockResolvedValue({
+            cleanedCount: 2,
+            verifiedCount: 2,
+            totalChecked: 2,
+            verificationFailedCount: 0,
+            distributedCount: 1,
+            alreadyProcessedCount: 0,
+            distributionFailedCount: 1
+        });
+
+        CronService.startDailySnapshot();
+        const scheduleCalls = mockSchedule.mock.calls as unknown as ScheduleCall[];
+        const callback = scheduleCalls[0][1];
+        await callback();
+
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'cron_daily_snapshot_distribution_partial_failure',
+            expect.any(Error),
+            { failedCount: 1 }
+        );
     });
 });

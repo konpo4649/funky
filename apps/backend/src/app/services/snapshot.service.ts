@@ -194,6 +194,7 @@ export class SnapshotService {
   static async distributeRewards(): Promise<{
     distributedCount: number;
     alreadyProcessedCount: number;
+    distributionFailedCount: number;
   }> {
     try {
 
@@ -211,6 +212,7 @@ export class SnapshotService {
 
       let distributedCount = 0;
       let alreadyProcessedCount = 0;
+      let distributionFailedCount = 0;
 
       for (const referral of verifiedReferrals) {
         try {
@@ -221,13 +223,14 @@ export class SnapshotService {
             alreadyProcessedCount++;
           }
         } catch (error) {
+          distributionFailedCount++;
           safeLogError('snapshot_distribute_referral_reward', error, { referralId: referral.id });
           // Continue with other referrals
         }
       }
 
 
-      return { distributedCount, alreadyProcessedCount };
+      return { distributedCount, alreadyProcessedCount, distributionFailedCount };
     } catch (error) {
       safeLogError('snapshot_distribute_rewards', error);
       throw error;
@@ -271,6 +274,7 @@ export class SnapshotService {
     alreadyProcessedCount: number;
     totalChecked: number;
     verificationFailedCount: number;
+    distributionFailedCount: number;
   }> {
     try {
       const dailyLockResult = await withPostgresAdvisoryJobLock(
@@ -286,7 +290,8 @@ export class SnapshotService {
             totalChecked: snapshotResult.totalChecked,
             verificationFailedCount: snapshotResult.verificationFailedCount,
             distributedCount: rewardResult.distributedCount,
-            alreadyProcessedCount: rewardResult.alreadyProcessedCount
+            alreadyProcessedCount: rewardResult.alreadyProcessedCount,
+            distributionFailedCount: rewardResult.distributionFailedCount
           };
         }
       );
@@ -299,7 +304,8 @@ export class SnapshotService {
           distributedCount: 0,
           alreadyProcessedCount: 0,
           totalChecked: 0,
-          verificationFailedCount: 0
+          verificationFailedCount: 0,
+          distributionFailedCount: 0
         };
     } catch (error) {
       safeLogError('snapshot_daily_referral_process', error);

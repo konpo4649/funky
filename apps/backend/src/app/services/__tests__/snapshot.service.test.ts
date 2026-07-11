@@ -108,7 +108,8 @@ describe('SnapshotService runDailyProcess advisory lock', () => {
       totalChecked: 0,
       distributedCount: 0,
       alreadyProcessedCount: 0,
-      verificationFailedCount: 0
+      verificationFailedCount: 0,
+      distributionFailedCount: 0
     });
     expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
     expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
@@ -126,7 +127,8 @@ describe('SnapshotService runDailyProcess advisory lock', () => {
       totalChecked: 0,
       distributedCount: 0,
       alreadyProcessedCount: 0,
-      verificationFailedCount: 0
+      verificationFailedCount: 0,
+      distributionFailedCount: 0
     });
     expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
     expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
@@ -179,6 +181,33 @@ describe('distributeReferralRewardOnce', () => {
   });
 });
 
+describe('SnapshotService distributeRewards failure reporting', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockPrisma.referralRewards.findMany.mockResolvedValue([{ id: 123 }, { id: 124 }]);
+    mockPrisma.referralRewards.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.referralRewards.findUnique.mockResolvedValue({
+      referrer: { id: 1 },
+      referred: { id: 2 }
+    });
+    mockPrisma.user.update.mockResolvedValue({});
+    mockPrisma.pointHistory.createMany.mockResolvedValue({});
+    mockPrisma.$transaction
+      .mockImplementationOnce(async (callback: any) => callback(mockPrisma))
+      .mockRejectedValueOnce(new Error('reward_distribution_failed'));
+  });
+
+  it('reports failed referral distributions instead of hiding them', async () => {
+    const result = await SnapshotService.distributeRewards();
+
+    expect(result).toEqual({
+      distributedCount: 1,
+      alreadyProcessedCount: 0,
+      distributionFailedCount: 1
+    });
+  });
+});
+
 describe('SnapshotService runDailyProcess full referral flow', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -227,7 +256,8 @@ describe('SnapshotService runDailyProcess full referral flow', () => {
       totalChecked: 2,
       verificationFailedCount: 1,
       distributedCount: 1,
-      alreadyProcessedCount: 0
+      alreadyProcessedCount: 0,
+      distributionFailedCount: 0
     });
     expect(mockPrisma.$transaction).toHaveBeenCalledTimes(2);
     expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);

@@ -26,6 +26,11 @@ export class CronService {
             totalChecked: result.totalChecked
           });
         }
+        if (result.distributionFailedCount > 0) {
+          safeLogError('cron_daily_snapshot_distribution_partial_failure', new Error('snapshot_distribution_partial_failure'), {
+            failedCount: result.distributionFailedCount
+          });
+        }
       } catch (error) {
         safeLogError('cron_daily_snapshot', error);
       } finally {
