@@ -149,6 +149,7 @@ const fetchUserTransactions = async (
             startBlock,
             page
         });
+        throw error;
     }
 
     return transactions;
