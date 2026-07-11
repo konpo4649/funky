@@ -63,10 +63,17 @@ jest.mock('../tierSync', () => {
     };
 });
 
+jest.mock('../../utils/safeLogger', () => ({
+    safeLogError: jest.fn()
+}));
+
 import {
     processScheduledTierUpdates,
     SCHEDULED_TIER_UPDATE_CLAIM_WORKER_ID
 } from '../tierScheduler';
+import { safeLogError } from '../../utils/safeLogger';
+
+const mockSafeLogError = safeLogError as jest.Mock;
 
 const backendRoot = path.resolve(__dirname, '../../../../');
 const tierSchedulerPath = path.join(backendRoot, 'src/app/lib/tierScheduler.ts');
@@ -129,6 +136,18 @@ describe('tierScheduler claim service runtime adoption', () => {
         expect(mockScheduledTierUpdateUpdateMany).not.toHaveBeenCalled();
         expect(mockScheduledTierUpdateUpsert).not.toHaveBeenCalled();
         expect(mockSendTierSyncTransaction).not.toHaveBeenCalled();
+    });
+
+    it('surfaces a scheduled update batch read failure to the scheduler boundary', async () => {
+        const error = new Error('scheduled_tier_update_read_failed');
+        mockScheduledTierUpdateFindMany.mockRejectedValueOnce(error);
+
+        await expect(processScheduledTierUpdates()).rejects.toBe(error);
+
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'tier_scheduler_process',
+            error
+        );
     });
 
     it('continues the existing decision path only after a claim succeeds', async () => {
