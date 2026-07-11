@@ -1,0 +1,58 @@
+const mockPrisma = {
+    user: {
+        findMany: jest.fn(),
+        update: jest.fn()
+    },
+    holdDateHistory: {
+        findMany: jest.fn()
+    }
+};
+
+const mockSafeLogError = jest.fn();
+
+jest.mock('../../db/prisma_client', () => ({
+    __esModule: true,
+    default: mockPrisma
+}));
+
+jest.mock('../../utils/safeLogger', () => ({
+    safeLogError: mockSafeLogError
+}));
+
+jest.mock('../../index', () => ({
+    io: {
+        emit: jest.fn()
+    }
+}));
+
+import { updateAllUsersHoldingDuration } from '../hourlyHoldingDurationUpdater';
+
+describe('updateAllUsersHoldingDuration', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    it('does not overwrite holding duration with zero when history loading fails', async () => {
+        const historyError = new Error('history_read_failed');
+        const userId = 42;
+
+        mockPrisma.user.findMany.mockResolvedValue([
+            { id: userId, wallet_address: '0xuser' }
+        ]);
+        mockPrisma.holdDateHistory.findMany.mockRejectedValue(historyError);
+
+        await expect(updateAllUsersHoldingDuration()).resolves.toBeUndefined();
+
+        expect(mockPrisma.user.update).not.toHaveBeenCalled();
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'calculate_average_holding_duration',
+            historyError,
+            { userId }
+        );
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'update_user_holding_duration',
+            historyError,
+            { userId }
+        );
+    });
+});

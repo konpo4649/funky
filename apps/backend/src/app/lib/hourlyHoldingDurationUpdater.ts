@@ -8,6 +8,7 @@
 
 import prisma from '../db/prisma_client';
 import moment from 'moment';
+import { safeLogError } from '../utils/safeLogger';
 
 
 /**
@@ -68,8 +69,8 @@ const calculateAverageHoldingDuration = async (userId: number): Promise<{ averag
         };
 
     } catch (error) {
-
-        return { averageDays: 0, averageHours: 0 };
+        safeLogError('calculate_average_holding_duration', error, { userId });
+        throw error;
     }
 };
 
@@ -124,7 +125,7 @@ export const updateAllUsersHoldingDuration = async (): Promise<void> => {
                 }
 
             } catch (error) {
-
+                safeLogError('update_user_holding_duration', error, { userId: user.id });
                 failedCount++;
             }
         }
