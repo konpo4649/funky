@@ -152,7 +152,8 @@ export const updateAllUsersHoldingDuration = async (): Promise<void> => {
 
     } catch (error) {
         const errorTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
-
+        safeLogError('update_all_users_holding_duration', error, { errorTime });
+        throw error;
     }
 };
 

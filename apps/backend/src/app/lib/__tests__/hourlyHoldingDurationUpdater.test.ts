@@ -55,4 +55,19 @@ describe('updateAllUsersHoldingDuration', () => {
             { userId }
         );
     });
+
+    it('propagates job-wide user discovery failures to the scheduler', async () => {
+        const discoveryError = new Error('user_discovery_failed');
+        mockPrisma.user.findMany.mockRejectedValue(discoveryError);
+
+        await expect(updateAllUsersHoldingDuration()).rejects.toThrow(
+            discoveryError
+        );
+
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'update_all_users_holding_duration',
+            discoveryError,
+            { errorTime: expect.any(String) }
+        );
+    });
 });
