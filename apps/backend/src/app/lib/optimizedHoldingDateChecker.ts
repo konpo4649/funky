@@ -33,6 +33,7 @@ import {
 } from './incrementalFIFOProcessor';
 import { withUserLock } from './userProcessingLock';
 import { TOKEN_CONTRACT_ADDRESS } from '../config/env';
+import { safeLogError } from '../utils/safeLogger';
 
 
 /**
@@ -213,10 +214,12 @@ export const checkingHoldingDateFromOnChain = async () => {
             }
         }
 
-
-
+        if (errorCount > 0) {
+            throw new Error(`holding_date_partial_failure:${errorCount}`);
+        }
     } catch (error) {
-
+        safeLogError('checking_holding_date_from_on_chain', error);
+        throw error;
     }
 };
 
