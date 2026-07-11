@@ -29,6 +29,8 @@ export const registerAllEthereumTokens = async () => {
             throw new Error('QUICKNODE_HTTP_RPC_URL is not configured');
         }
 
+        let failedTokenCount = 0;
+
         const url = `${ETHERSCAN_API_URL}&module=account&action=tokentx&address=${adminWalletAddress}&page=1&offset=100&sort=asc&apikey=${ETHERSCAN_API_KEY}`;
 
         const { data } = await axiosGetWithTimeout<any>(url);
@@ -58,7 +60,7 @@ export const registerAllEthereumTokens = async () => {
 
                     const tokenData = await fetchEthereumTokenData(tokenAddress, provider);
                     if (tokenData === null) {
-
+                        failedTokenCount++;
                         continue;
                     }
 
@@ -118,13 +120,19 @@ export const registerAllEthereumTokens = async () => {
                     safeLogError('register_ethereum_token', error, {
                         tokenAddressPrefix: tokenAddress.slice(0, 10)
                     });
+                    failedTokenCount++;
                 }
+            }
+
+            if (failedTokenCount > 0) {
+                throw new Error(`register_ethereum_tokens_partial_failure:${failedTokenCount}`);
             }
         } else {
 
         }
     } catch (error) {
         safeLogError('register_all_ethereum_tokens', error);
+        throw error;
     }
 };
 
