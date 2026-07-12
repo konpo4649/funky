@@ -237,6 +237,7 @@ export const startTrackingSchedulers = (): void => {
             await updateAllUsersHoldingDuration();
         } catch (error) {
             safeLogError('tracking_update_hourly_holding_duration', error);
+            throw error;
         }
     });
 

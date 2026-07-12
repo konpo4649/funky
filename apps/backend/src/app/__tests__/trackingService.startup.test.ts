@@ -35,6 +35,7 @@ const mockSetProbability = jest.fn();
 const mockSafeLogError = jest.fn();
 const mockProcessScheduledTierUpdates = jest.fn();
 const mockCleanupOldScheduledUpdates = jest.fn();
+const mockUpdateAllUsersHoldingDuration = jest.fn();
 
 const mockPrisma = {
     user: {
@@ -94,7 +95,7 @@ jest.mock('../lib/tierScheduler', () => ({
 }));
 
 jest.mock('../lib/hourlyHoldingDurationUpdater', () => ({
-    updateAllUsersHoldingDuration: jest.fn()
+    updateAllUsersHoldingDuration: mockUpdateAllUsersHoldingDuration
 }));
 
 jest.mock('../lib/walletBalanceMonitor', () => ({
@@ -324,6 +325,39 @@ describe('tracking service startup boundary', () => {
             'tracking_scheduled_task',
             error,
             { expression: '0 2 * * *' }
+        );
+
+        await stopTrackingSchedulers();
+    });
+
+    it('propagates hourly holding duration failures to the common scheduler boundary', async () => {
+        const error = new Error('hourly_holding_duration_failed');
+        mockUpdateAllUsersHoldingDuration.mockRejectedValue(error);
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const hourlyTasks = mockCreatedTasks.filter(
+            (task) => task.expression === '0 * * * *'
+        );
+        const holdingDurationTask = hourlyTasks[1];
+
+        if (!holdingDurationTask) {
+            throw new Error('hourly holding duration task was not registered');
+        }
+
+        expect(holdingDurationTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'tracking_update_hourly_holding_duration',
+            error
+        );
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'tracking_scheduled_task',
+            error,
+            { expression: '0 * * * *' }
         );
 
         await stopTrackingSchedulers();
