@@ -106,4 +106,19 @@ describe('CronService daily snapshot failure reporting', () => {
             { failedCount: 1 }
         );
     });
+
+    it('propagates daily snapshot failures after logging them', async () => {
+        const error = new Error('daily_snapshot_failed');
+        mockRunDailyProcess.mockRejectedValue(error);
+
+        CronService.startDailySnapshot();
+        const scheduleCalls = mockSchedule.mock.calls as unknown as ScheduleCall[];
+        const callback = scheduleCalls[0][1];
+
+        await expect(callback()).rejects.toThrow('daily_snapshot_failed');
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'cron_daily_snapshot',
+            error
+        );
+    });
 });

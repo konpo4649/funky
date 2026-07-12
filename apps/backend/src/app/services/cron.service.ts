@@ -33,6 +33,7 @@ export class CronService {
         }
       } catch (error) {
         safeLogError('cron_daily_snapshot', error);
+        throw error;
       } finally {
         this.isRunning = false;
       }
