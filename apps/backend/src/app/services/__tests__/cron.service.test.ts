@@ -40,6 +40,22 @@ describe('CronService daily snapshot failure reporting', () => {
         );
     });
 
+    afterEach(() => {
+        CronService.stopAllCronJobs();
+    });
+
+    it('registers the daily snapshot cron only once when startup repeats', () => {
+        CronService.startDailySnapshot();
+        CronService.startDailySnapshot();
+
+        expect(mockSchedule).toHaveBeenCalledTimes(1);
+
+        CronService.stopAllCronJobs();
+        CronService.startDailySnapshot();
+
+        expect(mockSchedule).toHaveBeenCalledTimes(2);
+    });
+
     it('logs partial verification failures instead of discarding the daily result', async () => {
         mockRunDailyProcess.mockResolvedValue({
             cleanedCount: 2,

@@ -14,3 +14,4 @@
 - Added a distributed advisory lock around daily ticket code expiration to prevent duplicate expiration updates across scheduler instances.
 - Added a distributed advisory lock around daily scheduled tier cleanup to prevent duplicate cleanup runs across scheduler instances.
 - Added a distributed advisory lock around hourly scheduled tier updates to prevent duplicate scheduler runs across instances while preserving row-level claims.
+- Made daily snapshot cron startup idempotent while preserving restart behavior after cron shutdown.

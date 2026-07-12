@@ -4,12 +4,17 @@ import { safeLogError } from '../utils/safeLogger';
 
 export class CronService {
   private static isRunning = false;
+  private static dailySnapshotStarted = false;
 
   /**
    * Start the daily snapshot cron job
    * Runs every day at UTC 00:00
    */
   static startDailySnapshot(): void {
+    if (this.dailySnapshotStarted) {
+      return;
+    }
+
     // Run every day at 00:00 UTC
     cron.schedule('0 0 * * *', async () => {
       if (this.isRunning) {
@@ -42,6 +47,8 @@ export class CronService {
       timezone: 'UTC'
     });
 
+    this.dailySnapshotStarted = true;
+
   }
 
   /**
@@ -58,5 +65,6 @@ export class CronService {
     cron.getTasks().forEach(task => {
       task.stop();
     });
+    this.dailySnapshotStarted = false;
   }
 }
