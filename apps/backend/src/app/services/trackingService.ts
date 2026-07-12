@@ -275,5 +275,6 @@ export const stopTrackingSchedulers = async (): Promise<void> => {
         await stopRealtimeEventListener();
     } catch (error) {
         safeLogError('tracking_stop_realtime_event_listener', error);
+        throw error;
     }
 };

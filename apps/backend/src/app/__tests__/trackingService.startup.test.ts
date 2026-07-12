@@ -475,4 +475,22 @@ describe('tracking service startup boundary', () => {
         }
         expect(mockStopRealtimeEventListener).toHaveBeenCalledTimes(1);
     });
+
+    it('propagates realtime listener shutdown failures', async () => {
+        const error = new Error('realtime_listener_shutdown_failed');
+        mockStopRealtimeEventListener.mockRejectedValue(error);
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+
+        await expect(stopTrackingSchedulers()).rejects.toThrow(
+            'realtime_listener_shutdown_failed'
+        );
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'tracking_stop_realtime_event_listener',
+            error
+        );
+    });
 });
