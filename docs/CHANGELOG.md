@@ -8,3 +8,4 @@
 - Added a distributed advisory lock around the weekly bonus scheduler to prevent duplicate reward processing across scheduler instances.
 - Added a distributed advisory lock around six-hour token balance processing to prevent duplicate updates across scheduler instances.
 - Added a distributed advisory lock around the daily holding-date fallback to prevent duplicate on-chain and contract updates across scheduler instances.
+- Added a distributed advisory lock around hourly holding duration updates to prevent duplicate user updates and notifications across scheduler instances.

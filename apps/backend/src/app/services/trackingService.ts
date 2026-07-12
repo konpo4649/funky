@@ -263,7 +263,10 @@ export const startTrackingSchedulers = (): void => {
         const currentTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
 
         try {
-            await updateAllUsersHoldingDuration();
+            await withPostgresAdvisoryJobLock(
+                'hourly_holding_duration_update',
+                () => updateAllUsersHoldingDuration()
+            );
         } catch (error) {
             safeLogError('tracking_update_hourly_holding_duration', error);
             throw error;

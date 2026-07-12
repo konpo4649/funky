@@ -512,6 +512,34 @@ describe('tracking service startup boundary', () => {
         await stopTrackingSchedulers();
     });
 
+    it('skips hourly holding duration updates when another scheduler holds the lock', async () => {
+        mockWithPostgresAdvisoryJobLock.mockResolvedValueOnce({ status: 'skipped' });
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const hourlyTasks = mockCreatedTasks.filter(
+            (task) => task.expression === '0 * * * *'
+        );
+        const holdingDurationTask = hourlyTasks[1];
+
+        if (!holdingDurationTask) {
+            throw new Error('hourly holding duration task was not registered');
+        }
+
+        expect(holdingDurationTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(mockWithPostgresAdvisoryJobLock).toHaveBeenCalledWith(
+            'hourly_holding_duration_update',
+            expect.any(Function)
+        );
+        expect(mockUpdateAllUsersHoldingDuration).not.toHaveBeenCalled();
+
+        await stopTrackingSchedulers();
+    });
+
     it('propagates admin wallet balance check failures to the common scheduler boundary', async () => {
         const error = new Error('admin_wallet_balance_check_failed');
         mockPerformDailyBalanceCheck.mockRejectedValue(error);
