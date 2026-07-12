@@ -251,7 +251,10 @@ export const startTrackingSchedulers = (): void => {
         const currentTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
 
         try {
-            await cleanupOldScheduledUpdates();
+            await withPostgresAdvisoryJobLock(
+                'scheduled_tier_cleanup_daily',
+                () => cleanupOldScheduledUpdates()
+            );
         } catch (error) {
             safeLogError('tracking_cleanup_old_scheduled_updates', error);
             throw error;

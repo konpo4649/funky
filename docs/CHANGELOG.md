@@ -12,3 +12,4 @@
 - Added a distributed advisory lock around admin wallet balance checks to prevent duplicate monitoring notifications across scheduler instances.
 - Added a distributed advisory lock around eight-hour prize probability updates to prevent duplicate probability transactions across scheduler instances.
 - Added a distributed advisory lock around daily ticket code expiration to prevent duplicate expiration updates across scheduler instances.
+- Added a distributed advisory lock around daily scheduled tier cleanup to prevent duplicate cleanup runs across scheduler instances.

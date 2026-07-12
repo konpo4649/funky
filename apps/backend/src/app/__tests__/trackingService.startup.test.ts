@@ -506,6 +506,33 @@ describe('tracking service startup boundary', () => {
         await stopTrackingSchedulers();
     });
 
+    it('skips scheduled tier cleanup when another scheduler holds the lock', async () => {
+        mockWithPostgresAdvisoryJobLock.mockResolvedValueOnce({ status: 'skipped' });
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const tierCleanupTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 2 * * *'
+        );
+
+        if (!tierCleanupTask) {
+            throw new Error('scheduled tier cleanup task was not registered');
+        }
+
+        expect(tierCleanupTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(mockWithPostgresAdvisoryJobLock).toHaveBeenCalledWith(
+            'scheduled_tier_cleanup_daily',
+            expect.any(Function)
+        );
+        expect(mockCleanupOldScheduledUpdates).not.toHaveBeenCalled();
+
+        await stopTrackingSchedulers();
+    });
+
     it('propagates hourly holding duration failures to the common scheduler boundary', async () => {
         const error = new Error('hourly_holding_duration_failed');
         mockUpdateAllUsersHoldingDuration.mockRejectedValue(error);
