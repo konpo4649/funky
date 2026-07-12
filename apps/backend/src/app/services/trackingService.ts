@@ -146,7 +146,15 @@ export const startTrackingSchedulers = (): void => {
     });
     // Weekly bonus schedule - runs every Monday at midnight UTC
     scheduleTrackingTask('0 0 * * 1', async () => {
-        const result = await processWeeklyBonus();
+        const lockResult = await withPostgresAdvisoryJobLock(
+            'weekly_bonus_monday',
+            () => processWeeklyBonus()
+        );
+        if (lockResult.status !== 'acquired') {
+            return;
+        }
+
+        const result = lockResult.result;
         if (result.failedUserCount > 0) {
             safeLogError('tracking_weekly_bonus_partial_failure', new Error('weekly_bonus_partial_failure'), {
                 failedUserCount: result.failedUserCount,

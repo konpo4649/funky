@@ -33,8 +33,17 @@ const mockProcessWeeklyBonus = jest.fn().mockResolvedValue({
 });
 const mockSetProbability = jest.fn();
 const mockRegisterAllEthereumTokens = jest.fn();
-const mockWithPostgresAdvisoryJobLock = jest.fn(
-    async (_jobName: string, run: () => Promise<unknown>) => run()
+type MockJobLockResult =
+    | { status: 'acquired'; result: unknown }
+    | { status: 'skipped' };
+const mockWithPostgresAdvisoryJobLock = jest.fn<
+    Promise<MockJobLockResult>,
+    [string, () => Promise<unknown>]
+>(
+    async (_jobName: string, run: () => Promise<unknown>) => ({
+        status: 'acquired' as const,
+        result: await run()
+    })
 );
 const mockSafeLogError = jest.fn();
 const mockProcessScheduledTierUpdates = jest.fn();
@@ -215,6 +224,33 @@ describe('tracking service startup boundary', () => {
         expect(weeklyBonusTask.callback()).toBeUndefined();
         await new Promise<void>((resolve) => setImmediate(resolve));
         expect(mockProcessWeeklyBonus).toHaveBeenCalledTimes(1);
+
+        await stopTrackingSchedulers();
+    });
+
+    it('skips weekly bonus processing when another scheduler holds the lock', async () => {
+        mockWithPostgresAdvisoryJobLock.mockResolvedValueOnce({ status: 'skipped' });
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const weeklyBonusTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 0 * * 1'
+        );
+
+        if (!weeklyBonusTask) {
+            throw new Error('weekly bonus scheduler task was not registered');
+        }
+
+        expect(weeklyBonusTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(mockWithPostgresAdvisoryJobLock).toHaveBeenCalledWith(
+            'weekly_bonus_monday',
+            expect.any(Function)
+        );
+        expect(mockProcessWeeklyBonus).not.toHaveBeenCalled();
 
         await stopTrackingSchedulers();
     });
