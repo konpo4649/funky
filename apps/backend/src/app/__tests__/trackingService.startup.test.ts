@@ -32,6 +32,7 @@ const mockProcessWeeklyBonus = jest.fn().mockResolvedValue({
     failedUserCount: 0
 });
 const mockSetProbability = jest.fn();
+const mockRegisterAllEthereumTokens = jest.fn();
 const mockSafeLogError = jest.fn();
 const mockProcessScheduledTierUpdates = jest.fn();
 const mockCleanupOldScheduledUpdates = jest.fn();
@@ -74,7 +75,7 @@ jest.mock('../lib/trackingTokenBalanceEthereum', () => ({
 
 jest.mock('../lib/trackingTokensEthereum', () => ({
     setProbability: mockSetProbability,
-    registerAllEthereumTokens: jest.fn()
+    registerAllEthereumTokens: mockRegisterAllEthereumTokens
 }));
 
 jest.mock('../lib/holdingDateService', () => ({
@@ -260,6 +261,32 @@ describe('tracking service startup boundary', () => {
         await new Promise<void>((resolve) => setImmediate(resolve));
         expect(mockSafeLogError).toHaveBeenCalledWith(
             'tracking_set_probability',
+            error
+        );
+
+        await stopTrackingSchedulers();
+    });
+
+    it('records token registration failures without rejecting the cron callback', async () => {
+        const error = new Error('token_registration_failed');
+        mockRegisterAllEthereumTokens.mockRejectedValue(error);
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const tokenRegistrationTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 1-23/8 * * *'
+        );
+
+        if (!tokenRegistrationTask) {
+            throw new Error('token registration scheduler task was not registered');
+        }
+
+        expect(tokenRegistrationTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'tracking_register_all_ethereum_tokens',
             error
         );
 

@@ -165,7 +165,11 @@ export const startTrackingSchedulers = (): void => {
 
     // Start to track all token that hold admin wallet address every custom interval
     scheduleTrackingTask('0 1-23/8 * * *', async () => {
-        await registerAllEthereumTokens();
+        try {
+            await registerAllEthereumTokens();
+        } catch (error) {
+            safeLogError('tracking_register_all_ethereum_tokens', error);
+        }
     });
 
     // Expire old ticket codes daily at midnight UTC
