@@ -3,6 +3,15 @@ import prisma from '../db/prisma_client';
 import { safeLogError } from '../utils/safeLogger';
 // import { setupDynamicCron } from '../services/trackingService';
 
+const parseTicketDistributionId = (value: string): number | null => {
+    if (!/^\d+$/.test(value)) {
+        return null;
+    }
+
+    const id = Number(value);
+    return Number.isSafeInteger(id) ? id : null;
+};
+
 export class SetTicketDistributeController {
     // Create new ticket distribution setting
     static async create(req: Request, res: Response) {
@@ -49,10 +58,17 @@ export class SetTicketDistributeController {
 
     // Get single ticket distribution setting by ID
     static async getById(req: Request, res: Response) {
+        const id = parseTicketDistributionId(req.params.id);
+        if (id === null) {
+            return res.status(400).json({
+                success: false,
+                message: 'Invalid ticket distribution setting id'
+            });
+        }
+
         try {
-            const { id } = req.params;
             const ticketDistribute = await prisma.setTicketDistribute.findUnique({
-                where: { id: parseInt(id) }
+                where: { id }
             });
 
             if (!ticketDistribute) {
@@ -77,12 +93,19 @@ export class SetTicketDistributeController {
 
     // Update ticket distribution setting
     static async update(req: Request, res: Response) {
+        const id = parseTicketDistributionId(req.params.id);
+        if (id === null) {
+            return res.status(400).json({
+                success: false,
+                message: 'Invalid ticket distribution setting id'
+            });
+        }
+
         try {
-            const { id } = req.params;
             const { day, hour, minutes, weekly } = req.body;
 
             const ticketDistribute = await prisma.setTicketDistribute.update({
-                where: { id: parseInt(id) },
+                where: { id },
                 data: {
                     day,
                     hour,
@@ -108,10 +131,17 @@ export class SetTicketDistributeController {
 
     // Delete ticket distribution setting
     static async delete(req: Request, res: Response) {
+        const id = parseTicketDistributionId(req.params.id);
+        if (id === null) {
+            return res.status(400).json({
+                success: false,
+                message: 'Invalid ticket distribution setting id'
+            });
+        }
+
         try {
-            const { id } = req.params;
             await prisma.setTicketDistribute.delete({
-                where: { id: parseInt(id) }
+                where: { id }
             });
 
             // setupDynamicCron();
