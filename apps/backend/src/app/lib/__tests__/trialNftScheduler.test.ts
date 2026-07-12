@@ -5,6 +5,7 @@ type MockScheduledTask = {
 
 const mockCreatedTasks: MockScheduledTask[] = [];
 const mockProcessDailyNFTHolderBonus = jest.fn();
+const mockWithPostgresAdvisoryJobLock = jest.fn();
 const mockSafeLogError = jest.fn();
 
 jest.mock('node-cron', () => ({
@@ -30,7 +31,7 @@ jest.mock('../trialNftService', () => ({
 }));
 
 jest.mock('../distributedJobLock', () => ({
-    withPostgresAdvisoryJobLock: jest.fn()
+    withPostgresAdvisoryJobLock: mockWithPostgresAdvisoryJobLock
 }));
 
 jest.mock('../../utils/safeLogger', () => ({
@@ -39,7 +40,9 @@ jest.mock('../../utils/safeLogger', () => ({
 
 import {
     startDailyNFTBonusScheduler,
-    stopDailyNFTBonusScheduler
+    startTrialNFTExpirationScheduler,
+    stopDailyNFTBonusScheduler,
+    stopTrialNFTExpirationScheduler
 } from '../trialNftScheduler';
 
 const successfulDailyBonusResult = {
@@ -53,6 +56,7 @@ const successfulDailyBonusResult = {
 describe('trial NFT daily bonus scheduler failure boundary', () => {
     beforeEach(() => {
         stopDailyNFTBonusScheduler();
+        stopTrialNFTExpirationScheduler();
         mockCreatedTasks.length = 0;
         jest.clearAllMocks();
     });
@@ -101,5 +105,20 @@ describe('trial NFT daily bonus scheduler failure boundary', () => {
         await mockCreatedTasks[0].callback();
 
         expect(mockSafeLogError).not.toHaveBeenCalled();
+    });
+
+    it('propagates expiration failures after logging them', async () => {
+        const error = new Error('trial_nft_expiration_failed');
+        mockWithPostgresAdvisoryJobLock.mockRejectedValue(error);
+
+        startTrialNFTExpirationScheduler();
+
+        await expect(mockCreatedTasks[0].callback()).rejects.toThrow(
+            'trial_nft_expiration_failed'
+        );
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'trial_nft_expiration_scheduler',
+            error
+        );
     });
 });

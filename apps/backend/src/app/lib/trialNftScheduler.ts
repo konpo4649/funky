@@ -71,6 +71,7 @@ export const startTrialNFTExpirationScheduler = () => {
 
         } catch (error) {
             safeLogError('trial_nft_expiration_scheduler', error);
+            throw error;
         }
     }, {
         scheduled: true,
