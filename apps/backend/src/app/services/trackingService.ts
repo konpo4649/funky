@@ -156,7 +156,11 @@ export const startTrackingSchedulers = (): void => {
 
     // Set probability of prize every custom interval
     scheduleTrackingTask('0 */8 * * *', async () => {
-        await setProbability();
+        try {
+            await setProbability();
+        } catch (error) {
+            safeLogError('tracking_set_probability', error);
+        }
     });
 
     // Start to track all token that hold admin wallet address every custom interval

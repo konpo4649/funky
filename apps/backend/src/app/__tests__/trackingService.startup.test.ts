@@ -240,7 +240,7 @@ describe('tracking service startup boundary', () => {
         await stopTrackingSchedulers();
     });
 
-    it('logs uncaught scheduled task failures without rejecting the cron callback', async () => {
+    it('records probability update failures without rejecting the cron callback', async () => {
         const error = new Error('probability_update_failed');
         mockSetProbability.mockRejectedValue(error);
 
@@ -259,9 +259,8 @@ describe('tracking service startup boundary', () => {
         expect(probabilityTask.callback()).toBeUndefined();
         await new Promise<void>((resolve) => setImmediate(resolve));
         expect(mockSafeLogError).toHaveBeenCalledWith(
-            'tracking_scheduled_task',
-            error,
-            { expression: '0 */8 * * *' }
+            'tracking_set_probability',
+            error
         );
 
         await stopTrackingSchedulers();
