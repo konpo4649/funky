@@ -396,6 +396,38 @@ describe('tracking service startup boundary', () => {
         await stopTrackingSchedulers();
     });
 
+    it('propagates ticket code expiration failures to the common scheduler boundary', async () => {
+        const error = new Error('ticket_code_expiration_failed');
+        mockPrisma.ticketCode.updateMany.mockRejectedValue(error);
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const ticketExpirationTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 0 * * *'
+        );
+
+        if (!ticketExpirationTask) {
+            throw new Error('ticket code expiration task was not registered');
+        }
+
+        expect(ticketExpirationTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'tracking_expire_old_ticket_codes',
+            error
+        );
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'tracking_scheduled_task',
+            error,
+            { expression: '0 0 * * *' }
+        );
+
+        await stopTrackingSchedulers();
+    });
+
     it('propagates daily batch failures to the common scheduler boundary', async () => {
         const error = new Error('daily_batch_failed');
         mockPrisma.user.count.mockRejectedValue(error);

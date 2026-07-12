@@ -182,6 +182,7 @@ export const startTrackingSchedulers = (): void => {
             });
         } catch (error) {
             safeLogError('tracking_expire_old_ticket_codes', error);
+            throw error;
         }
     });
 
