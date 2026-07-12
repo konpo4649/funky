@@ -474,6 +474,33 @@ describe('tracking service startup boundary', () => {
         await stopTrackingSchedulers();
     });
 
+    it('skips scheduled tier updates when another scheduler holds the lock', async () => {
+        mockWithPostgresAdvisoryJobLock.mockResolvedValueOnce({ status: 'skipped' });
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const tierUpdateTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 * * * *'
+        );
+
+        if (!tierUpdateTask) {
+            throw new Error('scheduled tier update task was not registered');
+        }
+
+        expect(tierUpdateTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(mockWithPostgresAdvisoryJobLock).toHaveBeenCalledWith(
+            'scheduled_tier_updates_hourly',
+            expect.any(Function)
+        );
+        expect(mockProcessScheduledTierUpdates).not.toHaveBeenCalled();
+
+        await stopTrackingSchedulers();
+    });
+
     it('propagates scheduled tier cleanup failures to the common scheduler boundary', async () => {
         const error = new Error('scheduled_tier_cleanup_failed');
         mockCleanupOldScheduledUpdates.mockRejectedValue(error);

@@ -239,7 +239,10 @@ export const startTrackingSchedulers = (): void => {
         const currentTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
 
         try {
-            await processScheduledTierUpdates();
+            await withPostgresAdvisoryJobLock(
+                'scheduled_tier_updates_hourly',
+                () => processScheduledTierUpdates()
+            );
         } catch (error) {
             safeLogError('tracking_process_scheduled_tier_updates', error);
             throw error;
