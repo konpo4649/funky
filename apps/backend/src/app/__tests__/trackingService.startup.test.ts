@@ -608,6 +608,33 @@ describe('tracking service startup boundary', () => {
         await stopTrackingSchedulers();
     });
 
+    it('skips the daily batch fallback when another scheduler holds the lock', async () => {
+        mockWithPostgresAdvisoryJobLock.mockResolvedValueOnce({ status: 'skipped' });
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const dailyBatchTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 22 * * *'
+        );
+
+        if (!dailyBatchTask) {
+            throw new Error('daily batch scheduler task was not registered');
+        }
+
+        expect(dailyBatchTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(mockWithPostgresAdvisoryJobLock).toHaveBeenCalledWith(
+            'daily_holding_date_fallback',
+            expect.any(Function)
+        );
+        expect(mockPrisma.user.count).not.toHaveBeenCalled();
+
+        await stopTrackingSchedulers();
+    });
+
     it('stops registered tracking cron tasks and realtime listener', async () => {
         const { startTrackingSchedulers, stopTrackingSchedulers } =
             await import('../services/trackingService');

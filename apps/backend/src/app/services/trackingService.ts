@@ -101,45 +101,50 @@ export const startTrackingSchedulers = (): void => {
         const startTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
 
         try {
-            // STEP 1: Calculate holding dates for users NOT recently updated by real-time
-            const calcStartTime = Date.now();
+            await withPostgresAdvisoryJobLock(
+                'daily_holding_date_fallback',
+                async () => {
+                    // STEP 1: Calculate holding dates for users NOT recently updated by real-time
+                    const calcStartTime = Date.now();
 
-            // Only process users whose updatedAt is older than 24 hours
-            // (Real-time system updates this field immediately)
-            const oneDayAgo = moment.utc().subtract(24, 'hours').toDate();
-            const staleUsers = await prisma.user.count({
-                where: {
-                    updatedAt: {
-                        lt: oneDayAgo
-                    },
-                    holdingDate: {
-                        gt: 0
+                    // Only process users whose updatedAt is older than 24 hours
+                    // (Real-time system updates this field immediately)
+                    const oneDayAgo = moment.utc().subtract(24, 'hours').toDate();
+                    const staleUsers = await prisma.user.count({
+                        where: {
+                            updatedAt: {
+                                lt: oneDayAgo
+                            },
+                            holdingDate: {
+                                gt: 0
+                            }
+                        }
+                    });
+
+                    if (staleUsers > 0) {
+                        await checkingHoldingDateFromOnChain();
+                        const calcDuration = (
+                            (Date.now() - calcStartTime) /
+                            1000
+                        ).toFixed(2);
+
+                        // STEP 2: Update smart contract with fee tiers for fallback users
+                        const contractStartTime = Date.now();
+                        await updateHoldingDateMilestones();
+                        const contractDuration = (
+                            (Date.now() - contractStartTime) /
+                            1000
+                        ).toFixed(2);
+                    } else {
                     }
+
+                    const totalDuration = (
+                        (Date.now() - Date.parse(startTime)) /
+                        1000
+                    ).toFixed(2);
+                    const endTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
                 }
-            });
-
-            if (staleUsers > 0) {
-                await checkingHoldingDateFromOnChain();
-                const calcDuration = (
-                    (Date.now() - calcStartTime) /
-                    1000
-                ).toFixed(2);
-
-                // STEP 2: Update smart contract with fee tiers for fallback users
-                const contractStartTime = Date.now();
-                await updateHoldingDateMilestones();
-                const contractDuration = (
-                    (Date.now() - contractStartTime) /
-                    1000
-                ).toFixed(2);
-            } else {
-            }
-
-            const totalDuration = (
-                (Date.now() - Date.parse(startTime)) /
-                1000
-            ).toFixed(2);
-            const endTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
+            );
         } catch (error) {
             const errorTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
             void errorTime;
