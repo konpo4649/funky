@@ -337,6 +337,33 @@ describe('tracking service startup boundary', () => {
         await stopTrackingSchedulers();
     });
 
+    it('skips probability updates when another scheduler holds the lock', async () => {
+        mockWithPostgresAdvisoryJobLock.mockResolvedValueOnce({ status: 'skipped' });
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const probabilityTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 */8 * * *'
+        );
+
+        if (!probabilityTask) {
+            throw new Error('probability scheduler task was not registered');
+        }
+
+        expect(probabilityTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(mockWithPostgresAdvisoryJobLock).toHaveBeenCalledWith(
+            'set_probability_eight_hourly',
+            expect.any(Function)
+        );
+        expect(mockSetProbability).not.toHaveBeenCalled();
+
+        await stopTrackingSchedulers();
+    });
+
     it('records token registration failures without rejecting the cron callback', async () => {
         const error = new Error('token_registration_failed');
         mockRegisterAllEthereumTokens.mockRejectedValue(error);

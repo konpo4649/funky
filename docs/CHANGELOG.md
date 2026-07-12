@@ -10,3 +10,4 @@
 - Added a distributed advisory lock around the daily holding-date fallback to prevent duplicate on-chain and contract updates across scheduler instances.
 - Added a distributed advisory lock around hourly holding duration updates to prevent duplicate user updates and notifications across scheduler instances.
 - Added a distributed advisory lock around admin wallet balance checks to prevent duplicate monitoring notifications across scheduler instances.
+- Added a distributed advisory lock around eight-hour prize probability updates to prevent duplicate probability transactions across scheduler instances.

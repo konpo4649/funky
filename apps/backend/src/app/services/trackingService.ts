@@ -174,7 +174,10 @@ export const startTrackingSchedulers = (): void => {
     // Set probability of prize every custom interval
     scheduleTrackingTask('0 */8 * * *', async () => {
         try {
-            await setProbability();
+            await withPostgresAdvisoryJobLock(
+                'set_probability_eight_hourly',
+                () => setProbability()
+            );
         } catch (error) {
             safeLogError('tracking_set_probability', error);
         }
