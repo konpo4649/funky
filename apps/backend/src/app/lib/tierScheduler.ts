@@ -51,6 +51,7 @@ import {
     recordTierUpdateTxSent,
     type TierUpdateTxStatePrismaClient
 } from './tierUpdateTxStateService';
+import { safeLogError } from '../utils/safeLogger';
 
 
 export { getMilestoneTier, getNextTierDays };
@@ -311,6 +312,8 @@ export const processScheduledTierUpdates = async (): Promise<void> => {
 
     } catch (error) {
         const errorName = error instanceof Error ? error.name : typeof error;
+        safeLogError('tier_scheduler_process', error);
+        throw error;
 
     }
 };

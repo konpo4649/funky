@@ -192,6 +192,37 @@ describe('admin and all-user read route authorization', () => {
     });
     consoleErrorSpy.mockRestore();
   });
+
+  it('returns one 404 response when token balance is not configured', async () => {
+    mockPrisma.airdropTokens.findFirst.mockResolvedValueOnce(null);
+
+    const response = await request(createApp())
+      .get('/admin/seting/tokenbalance')
+      .set('Authorization', 'Bearer admin-token');
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({
+      success: false,
+      msg: 'Not found the data.'
+    });
+  });
+
+  it('returns a server error when token balance lookup fails', async () => {
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockPrisma.airdropTokens.findFirst.mockRejectedValueOnce(new Error('raw token balance failure'));
+
+    const response = await request(createApp())
+      .get('/admin/seting/tokenbalance')
+      .set('Authorization', 'Bearer admin-token');
+
+    expect(response.status).toBe(500);
+    expect(JSON.stringify(response.body)).not.toContain('raw token balance failure');
+    expect(response.body).toEqual({
+      success: false,
+      message: 'Internal server error'
+    });
+    consoleErrorSpy.mockRestore();
+  });
 });
 
 describe('user controller safe logging', () => {
@@ -228,6 +259,41 @@ describe('user controller safe logging', () => {
       data: { balance: '100' }
     });
     consoleLogSpy.mockRestore();
+  });
+
+  it('does not report success when token balance update fails', async () => {
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockPrisma.airdropTokens.update.mockRejectedValueOnce(new Error('raw token balance update failure'));
+
+    const response = await request(createApp())
+      .post('/admin/seting/tokenbalance')
+      .set('Authorization', 'Bearer admin-token')
+      .send({ id: 1, token_balance: '100' });
+
+    expect(response.status).toBe(500);
+    expect(JSON.stringify(response.body)).not.toContain('raw token balance update failure');
+    expect(response.body).toEqual({
+      success: false,
+      message: 'Internal server error'
+    });
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('keeps missing token balance updates as 404', async () => {
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockPrisma.airdropTokens.update.mockRejectedValueOnce({ code: 'P2025' });
+
+    const response = await request(createApp())
+      .post('/admin/seting/tokenbalance')
+      .set('Authorization', 'Bearer admin-token')
+      .send({ id: 999, token_balance: '100' });
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({
+      success: false,
+      msg: 'Not found'
+    });
+    consoleErrorSpy.mockRestore();
   });
 });
 
@@ -360,6 +426,23 @@ describe('user point routes authorization', () => {
       .send({});
 
     expect(response.status).toBe(500);
+  });
+
+  it('returns server error instead of 404 when point history lookup fails', async () => {
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockPrisma.pointHistory.findMany.mockRejectedValueOnce(new Error('raw point history failure'));
+
+    const response = await request(createApp())
+      .get('/user/point/history/1')
+      .set('Authorization', 'Bearer user-token');
+
+    expect(response.status).toBe(500);
+    expect(JSON.stringify(response.body)).not.toContain('raw point history failure');
+    expect(response.body).toEqual({
+      success: false,
+      message: 'Internal server error'
+    });
+    consoleErrorSpy.mockRestore();
   });
 
   it('does not read another user point history', async () => {

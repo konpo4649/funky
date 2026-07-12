@@ -204,7 +204,11 @@ export class UserController {
                 res.status(404).json({ success: false, msg: 'Not found data' });
             res.status(200).json({ success: true, data: data, pts: pts });
         } catch (e) {
-            return res.status(404).json({ msg: 'Not found' });
+            safeLogError('User point history fetch', e, { userId: user_id });
+            return res.status(500).json({
+                success: false,
+                message: 'Internal server error'
+            });
         }
     }
 
@@ -495,7 +499,16 @@ export class UserController {
             safeLogError('Token balance update', e, {
                 airdropTokenId: Number.isInteger(Number(id)) ? Number(id) : undefined
             });
-            return res.status(404).json({ success: true, msg: 'Not found' });
+            const errorCode = e && typeof e === 'object' && 'code' in e
+                ? (e as { code?: unknown }).code
+                : undefined;
+            if (errorCode === 'P2025') {
+                return res.status(404).json({ success: false, msg: 'Not found' });
+            }
+            return res.status(500).json({
+                success: false,
+                message: 'Internal server error'
+            });
         }
     }
 
@@ -512,16 +525,18 @@ export class UserController {
                 }
             });
             if (!balance) {
-                res.status(404).json({
+                return res.status(404).json({
                     success: false,
                     msg: 'Not found the data.'
                 });
             }
-            res.status(200).json({ success: true, data: balance });
+            return res.status(200).json({ success: true, data: balance });
         } catch (e) {
-            return res
-                .status(404)
-                .json({ msg: 'An unexpected error occurred.' });
+            safeLogError('Token balance fetch', e);
+            return res.status(500).json({
+                success: false,
+                message: 'Internal server error'
+            });
         }
     }
 

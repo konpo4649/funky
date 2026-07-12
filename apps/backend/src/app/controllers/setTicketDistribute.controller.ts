@@ -3,17 +3,63 @@ import prisma from '../db/prisma_client';
 import { safeLogError } from '../utils/safeLogger';
 // import { setupDynamicCron } from '../services/trackingService';
 
+type TicketDistributionPayload = {
+    day?: unknown;
+    hour?: unknown;
+    minutes?: unknown;
+    weekly?: unknown;
+};
+
+const parseTicketDistributionId = (value: string): number | null => {
+    if (!/^\d+$/.test(value)) {
+        return null;
+    }
+
+    const id = Number(value);
+    return Number.isSafeInteger(id) ? id : null;
+};
+
+const parseOptionalInteger = (value: unknown): number | null | undefined => {
+    if (value === undefined) {
+        return undefined;
+    }
+    if (value === null || value === '') {
+        return null;
+    }
+
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) ? parsed : null;
+};
+
+const parseWeeklyValue = (value: unknown): boolean | undefined => {
+    if (value === undefined) {
+        return undefined;
+    }
+
+    if (typeof value === 'string') {
+        const normalized = value.trim().toLowerCase();
+        if (normalized === 'true') {
+            return true;
+        }
+        if (normalized === 'false') {
+            return false;
+        }
+    }
+
+    return Boolean(value);
+};
+
 export class SetTicketDistributeController {
     // Create new ticket distribution setting
     static async create(req: Request, res: Response) {
         try {
-            const { day, hour, minutes, weekly } = req.body;
+            const { day, hour, minutes, weekly } = req.body as TicketDistributionPayload;
             const ticketDistribute = await prisma.setTicketDistribute.create({
                 data: {
-                    day: isNaN(Number(day)) ? null : Number(day),
-                    hour: isNaN(Number(hour)) ? null : Number(hour),
-                    minutes: isNaN(Number(minutes)) ? null : Number(minutes),
-                    weekly: Boolean(weekly)
+                    day: parseOptionalInteger(day) ?? null,
+                    hour: parseOptionalInteger(hour) ?? null,
+                    minutes: parseOptionalInteger(minutes) ?? null,
+                    weekly: parseWeeklyValue(weekly) ?? false
                 }
             });
             // setupDynamicCron();
@@ -49,10 +95,17 @@ export class SetTicketDistributeController {
 
     // Get single ticket distribution setting by ID
     static async getById(req: Request, res: Response) {
+        const id = parseTicketDistributionId(req.params.id);
+        if (id === null) {
+            return res.status(400).json({
+                success: false,
+                message: 'Invalid ticket distribution setting id'
+            });
+        }
+
         try {
-            const { id } = req.params;
             const ticketDistribute = await prisma.setTicketDistribute.findUnique({
-                where: { id: parseInt(id) }
+                where: { id }
             });
 
             if (!ticketDistribute) {
@@ -77,17 +130,24 @@ export class SetTicketDistributeController {
 
     // Update ticket distribution setting
     static async update(req: Request, res: Response) {
+        const id = parseTicketDistributionId(req.params.id);
+        if (id === null) {
+            return res.status(400).json({
+                success: false,
+                message: 'Invalid ticket distribution setting id'
+            });
+        }
+
         try {
-            const { id } = req.params;
-            const { day, hour, minutes, weekly } = req.body;
+            const { day, hour, minutes, weekly } = req.body as TicketDistributionPayload;
 
             const ticketDistribute = await prisma.setTicketDistribute.update({
-                where: { id: parseInt(id) },
+                where: { id },
                 data: {
-                    day,
-                    hour,
-                    minutes,
-                    weekly
+                    day: parseOptionalInteger(day),
+                    hour: parseOptionalInteger(hour),
+                    minutes: parseOptionalInteger(minutes),
+                    weekly: parseWeeklyValue(weekly)
                 }
             });
 
@@ -108,10 +168,17 @@ export class SetTicketDistributeController {
 
     // Delete ticket distribution setting
     static async delete(req: Request, res: Response) {
+        const id = parseTicketDistributionId(req.params.id);
+        if (id === null) {
+            return res.status(400).json({
+                success: false,
+                message: 'Invalid ticket distribution setting id'
+            });
+        }
+
         try {
-            const { id } = req.params;
             await prisma.setTicketDistribute.delete({
-                where: { id: parseInt(id) }
+                where: { id }
             });
 
             // setupDynamicCron();

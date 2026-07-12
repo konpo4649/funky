@@ -22,6 +22,7 @@ import {
 } from '../lib/tierScheduler';
 import { updateAllUsersHoldingDuration } from '../lib/hourlyHoldingDurationUpdater';
 import { walletBalanceMonitor } from '../lib/walletBalanceMonitor';
+import { withPostgresAdvisoryJobLock } from '../lib/distributedJobLock';
 import { safeLogError } from '../utils/safeLogger';
 
 // const wss = new WebSocket.Server({ port: 5001 });
@@ -29,15 +30,28 @@ import { safeLogError } from '../utils/safeLogger';
 type TrackingScheduledTask = cron.ScheduledTask & {
     destroy?: () => void;
 };
+type TrackingTask = () => void | Promise<void>;
 
 let trackingSchedulersStarted = false;
 let trackingSchedulerTasks: TrackingScheduledTask[] = [];
 
 const scheduleTrackingTask = (
     expression: string,
-    task: Parameters<typeof cron.schedule>[1]
+    task: TrackingTask
 ): TrackingScheduledTask => {
-    const scheduledTask = cron.schedule(expression, task, {
+    const guardedTask = () => {
+        try {
+            const result = task();
+            if (result instanceof Promise) {
+                void result.catch(error => {
+                    safeLogError('tracking_scheduled_task', error, { expression });
+                });
+            }
+        } catch (error) {
+            safeLogError('tracking_scheduled_task', error, { expression });
+        }
+    };
+    const scheduledTask = cron.schedule(expression, guardedTask, {
         timezone: 'UTC'
     }) as TrackingScheduledTask;
     trackingSchedulerTasks.push(scheduledTask);
@@ -54,7 +68,16 @@ export const startTrackingSchedulers = (): void => {
     // Six-hour token balance update - runs every 6 hours
     scheduleTrackingTask('0 */6 * * *', async () => {
         const currentTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
-        await processSixHourTokenBalance();
+
+        try {
+            await withPostgresAdvisoryJobLock(
+                'six_hour_token_balance_update',
+                () => processSixHourTokenBalance()
+            );
+        } catch (error) {
+            safeLogError('tracking_six_hour_token_balance', error);
+            throw error;
+        }
     });
     // ============================================================================
     // DAILY BATCH FALLBACK SYSTEM (Safety Net at 22:00 UTC)
@@ -78,65 +101,98 @@ export const startTrackingSchedulers = (): void => {
         const startTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
 
         try {
-            // STEP 1: Calculate holding dates for users NOT recently updated by real-time
-            const calcStartTime = Date.now();
+            await withPostgresAdvisoryJobLock(
+                'daily_holding_date_fallback',
+                async () => {
+                    // STEP 1: Calculate holding dates for users NOT recently updated by real-time
+                    const calcStartTime = Date.now();
 
-            // Only process users whose updatedAt is older than 24 hours
-            // (Real-time system updates this field immediately)
-            const oneDayAgo = moment.utc().subtract(24, 'hours').toDate();
-            const staleUsers = await prisma.user.count({
-                where: {
-                    updatedAt: {
-                        lt: oneDayAgo
-                    },
-                    holdingDate: {
-                        gt: 0
+                    // Only process users whose updatedAt is older than 24 hours
+                    // (Real-time system updates this field immediately)
+                    const oneDayAgo = moment.utc().subtract(24, 'hours').toDate();
+                    const staleUsers = await prisma.user.count({
+                        where: {
+                            updatedAt: {
+                                lt: oneDayAgo
+                            },
+                            holdingDate: {
+                                gt: 0
+                            }
+                        }
+                    });
+
+                    if (staleUsers > 0) {
+                        await checkingHoldingDateFromOnChain();
+                        const calcDuration = (
+                            (Date.now() - calcStartTime) /
+                            1000
+                        ).toFixed(2);
+
+                        // STEP 2: Update smart contract with fee tiers for fallback users
+                        const contractStartTime = Date.now();
+                        await updateHoldingDateMilestones();
+                        const contractDuration = (
+                            (Date.now() - contractStartTime) /
+                            1000
+                        ).toFixed(2);
+                    } else {
                     }
+
+                    const totalDuration = (
+                        (Date.now() - Date.parse(startTime)) /
+                        1000
+                    ).toFixed(2);
+                    const endTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
                 }
-            });
-
-            if (staleUsers > 0) {
-                await checkingHoldingDateFromOnChain();
-                const calcDuration = (
-                    (Date.now() - calcStartTime) /
-                    1000
-                ).toFixed(2);
-
-                // STEP 2: Update smart contract with fee tiers for fallback users
-                const contractStartTime = Date.now();
-                await updateHoldingDateMilestones();
-                const contractDuration = (
-                    (Date.now() - contractStartTime) /
-                    1000
-                ).toFixed(2);
-            } else {
-            }
-
-            const totalDuration = (
-                (Date.now() - Date.parse(startTime)) /
-                1000
-            ).toFixed(2);
-            const endTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
+            );
         } catch (error) {
             const errorTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
             void errorTime;
             safeLogError('tracking_daily_batch_fallback', error);
+            throw error;
         }
     });
     // Weekly bonus schedule - runs every Monday at midnight UTC
-    // cron.schedule('0 0 * * 1', async () => {
-    //     const currentTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
-    //     await processWeeklyBonus();
-    // }, { timezone: "UTC" });
+    scheduleTrackingTask('0 0 * * 1', async () => {
+        const lockResult = await withPostgresAdvisoryJobLock(
+            'weekly_bonus_monday',
+            () => processWeeklyBonus()
+        );
+        if (lockResult.status !== 'acquired') {
+            return;
+        }
+
+        const result = lockResult.result;
+        if (result.failedUserCount > 0) {
+            safeLogError('tracking_weekly_bonus_partial_failure', new Error('weekly_bonus_partial_failure'), {
+                failedUserCount: result.failedUserCount,
+                processedUserCount: result.processedUserCount
+            });
+        }
+    });
 
     // Set probability of prize every custom interval
     scheduleTrackingTask('0 */8 * * *', async () => {
-        await setProbability();
+        try {
+            await withPostgresAdvisoryJobLock(
+                'set_probability_eight_hourly',
+                () => setProbability()
+            );
+        } catch (error) {
+            safeLogError('tracking_set_probability', error);
+        }
     });
 
     // Start to track all token that hold admin wallet address every custom interval
     scheduleTrackingTask('0 1-23/8 * * *', async () => {
-        await registerAllEthereumTokens();
+        try {
+            await withPostgresAdvisoryJobLock(
+                'ethereum_token_registration_eight_hourly',
+                () => registerAllEthereumTokens()
+            );
+        } catch (error) {
+            safeLogError('tracking_register_all_ethereum_tokens', error);
+        }
     });
 
     // Expire old ticket codes daily at midnight UTC
@@ -144,19 +200,25 @@ export const startTrackingSchedulers = (): void => {
         try {
             const thirtyDaysAgo = moment.utc().subtract(30, 'days').toDate();
 
-            const expiredCount = await prisma.ticketCode.updateMany({
-                where: {
-                    status: 'PENDING',
-                    created_at: {
-                        lt: thirtyDaysAgo
+            await withPostgresAdvisoryJobLock(
+                'ticket_code_expiration_daily',
+                () =>
+                    prisma.ticketCode.updateMany({
+                        where: {
+                            status: 'PENDING',
+                            created_at: {
+                                lt: thirtyDaysAgo
+                            }
+                        },
+                        data: {
+                            status: 'EXPIRED'
+                        }
                     }
-                },
-                data: {
-                    status: 'EXPIRED'
-                }
-            });
+                )
+            );
         } catch (error) {
             safeLogError('tracking_expire_old_ticket_codes', error);
+            throw error;
         }
     });
 
@@ -177,9 +239,13 @@ export const startTrackingSchedulers = (): void => {
         const currentTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
 
         try {
-            await processScheduledTierUpdates();
+            await withPostgresAdvisoryJobLock(
+                'scheduled_tier_updates_hourly',
+                () => processScheduledTierUpdates()
+            );
         } catch (error) {
             safeLogError('tracking_process_scheduled_tier_updates', error);
+            throw error;
         }
     });
 
@@ -188,9 +254,13 @@ export const startTrackingSchedulers = (): void => {
         const currentTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
 
         try {
-            await cleanupOldScheduledUpdates();
+            await withPostgresAdvisoryJobLock(
+                'scheduled_tier_cleanup_daily',
+                () => cleanupOldScheduledUpdates()
+            );
         } catch (error) {
             safeLogError('tracking_cleanup_old_scheduled_updates', error);
+            throw error;
         }
     });
 
@@ -207,9 +277,13 @@ export const startTrackingSchedulers = (): void => {
         const currentTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
 
         try {
-            await updateAllUsersHoldingDuration();
+            await withPostgresAdvisoryJobLock(
+                'hourly_holding_duration_update',
+                () => updateAllUsersHoldingDuration()
+            );
         } catch (error) {
             safeLogError('tracking_update_hourly_holding_duration', error);
+            throw error;
         }
     });
 
@@ -225,9 +299,13 @@ export const startTrackingSchedulers = (): void => {
         const currentTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
 
         try {
-            await walletBalanceMonitor.performDailyBalanceCheck();
+            await withPostgresAdvisoryJobLock(
+                'admin_wallet_balance_daily_check',
+                () => walletBalanceMonitor.performDailyBalanceCheck()
+            );
         } catch (error) {
             safeLogError('tracking_admin_wallet_balance_check', error);
+            throw error;
         }
     });
 };
@@ -245,5 +323,6 @@ export const stopTrackingSchedulers = async (): Promise<void> => {
         await stopRealtimeEventListener();
     } catch (error) {
         safeLogError('tracking_stop_realtime_event_listener', error);
+        throw error;
     }
 };

@@ -39,7 +39,7 @@ async function getDiscoNFTEVM(walletAddress: string): Promise<number> {
         safeLogError('fetch_disco_nft_balance', error, {
             walletAddressPrefix: walletAddress.slice(0, 10)
         });
-        return 0;
+        throw error;
     }
 }
 

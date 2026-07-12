@@ -147,59 +147,62 @@ export class LotteryController {
         }
 
         try {
-            const user = await prisma.lotteryTickets.findFirst({
-                where: { userId: Number(id) }
-            });
-
-            const now = moment.utc();
-            const startOfDay = now.clone().startOf('day').toDate();
-            const endOfDay = now.clone().endOf('day').toDate();
-
-            if (!user) {
-                await prisma.lotteryTickets.create({
-                    data: {
-                        userId: Number(id),
-                        ticket: Number(ticketCount),
-                        receivedDate: now.toDate()
-                    }
-                });
-            } else {
-                const todayTicket = await prisma.lotteryTickets.findFirst({
-                    where: {
-                        userId: user.userId,
-                        receivedDate: {
-                            gte: startOfDay,
-                            lte: endOfDay
-                        }
-                    }
+            await prisma.$transaction(async (tx) => {
+                const user = await tx.lotteryTickets.findFirst({
+                    where: { userId: Number(id) }
                 });
 
-                if (todayTicket) {
-                    await prisma.lotteryTickets.update({
-                        where: { id: todayTicket.id },
-                        data: {
-                            ticket: { increment: Number(ticketCount) },
-                            receivedDate: now.toDate()
-                        }
-                    });
-                } else {
-                    await prisma.lotteryTickets.create({
+                const now = moment.utc();
+                const startOfDay = now.clone().startOf('day').toDate();
+                const endOfDay = now.clone().endOf('day').toDate();
+
+                if (!user) {
+                    await tx.lotteryTickets.create({
                         data: {
                             userId: Number(id),
                             ticket: Number(ticketCount),
                             receivedDate: now.toDate()
                         }
                     });
-                }
-            }
-            await prisma.user.update({
-                where: {id: id},
-                data : {
-                    tickets: {
-                        increment: ticketCount
+                } else {
+                    const todayTicket = await tx.lotteryTickets.findFirst({
+                        where: {
+                            userId: user.userId,
+                            receivedDate: {
+                                gte: startOfDay,
+                                lte: endOfDay
+                            }
+                        }
+                    });
+
+                    if (todayTicket) {
+                        await tx.lotteryTickets.update({
+                            where: { id: todayTicket.id },
+                            data: {
+                                ticket: { increment: Number(ticketCount) },
+                                receivedDate: now.toDate()
+                            }
+                        });
+                    } else {
+                        await tx.lotteryTickets.create({
+                            data: {
+                                userId: Number(id),
+                                ticket: Number(ticketCount),
+                                receivedDate: now.toDate()
+                            }
+                        });
                     }
                 }
-            })
+
+                await tx.user.update({
+                    where: { id: id },
+                    data: {
+                        tickets: {
+                            increment: ticketCount
+                        }
+                    }
+                });
+            });
             return res.status(200).json({ success: true, message: 'Saved!' });
         } catch (error) {
             safeLogError('lottery_add_ticket', error);
@@ -298,6 +301,7 @@ export class LotteryController {
             const now = moment.utc();
             const startOfDay = now.clone().startOf('day').toDate();
             const endOfDay = now.clone().endOf('day').toDate();
+            let failedUserCount = 0;
 
             await Promise.all(
                 users.map(async ({ id, wallet_address }: { id: number, wallet_address: string }) => {
@@ -349,12 +353,22 @@ export class LotteryController {
                             });
                         }
                     } catch (e) {
+                        failedUserCount += 1;
                         safeLogWarn('lottery_distribute_ticket_user', e, { userId: id });
                     }
                 })
             );
 
-            res.status(200).json({ success: true, message: 'Tickets distributed successfully.' });
+            if (failedUserCount > 0) {
+                return res.status(207).json({
+                    success: false,
+                    partialSuccess: true,
+                    failedUserCount,
+                    message: 'Tickets distributed with partial failures.'
+                });
+            }
+
+            return res.status(200).json({ success: true, message: 'Tickets distributed successfully.' });
         } catch (e) {
             safeLogError('lottery_distribute_tickets', e);
             res.status(500).json({ success: false, message: 'Failed to distribute tickets.' });

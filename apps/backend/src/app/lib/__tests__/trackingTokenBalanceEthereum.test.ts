@@ -35,6 +35,11 @@ const mockPrisma = {
   $transaction: jest.fn()
 };
 
+const mockGetTokenBalance = jest.fn();
+const mockGetTokenTransactions = jest.fn();
+const mockLogStatus = jest.fn();
+const mockIoEmit = jest.fn();
+
 jest.mock('../../db/prisma_client', () => ({
   __esModule: true,
   default: mockPrisma
@@ -54,9 +59,15 @@ jest.mock('../../utils/rateLimiter', () => ({
 
 jest.mock('../quicknodeRpcService', () => ({
   tokenBalanceService: {
-    getTokenBalance: jest.fn(),
-    getTokenTransactions: jest.fn(),
-    logStatus: jest.fn()
+    getTokenBalance: mockGetTokenBalance,
+    getTokenTransactions: mockGetTokenTransactions,
+    logStatus: mockLogStatus
+  }
+}));
+
+jest.mock('../../index', () => ({
+  io: {
+    emit: mockIoEmit
   }
 }));
 
@@ -69,7 +80,10 @@ import {
   calculateMinimumBalance,
   calculateWeightedAverageHoldingDate,
   checkingHoldingDateFromOnChain,
-  persistHoldDateRecalculation
+  handleUserTickets,
+  persistHoldDateRecalculation,
+  processSixHourTokenBalance,
+  processWeeklyBonus
 } from '../trackingTokenBalanceEthereum';
 import { safeLogError } from '../../utils/safeLogger';
 
@@ -139,6 +153,146 @@ const makeHistoryRow = (tx_hash: string) => ({
   tx_hash,
   purchase_amount: new Prisma.Decimal('1.25'),
   purchase_date: new Date('2026-05-24T00:00:00.000Z')
+});
+
+describe('ticket lifecycle failure propagation', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('propagates a non-retryable transaction failure to the caller', async () => {
+    const error = new Error('ticket persistence failed');
+    mockPrisma.$transaction.mockRejectedValue(error);
+
+    await expect(handleUserTickets(7, 4)).rejects.toBe(error);
+    expect(safeLogError).toHaveBeenCalledWith('handle_user_tickets', error, { userId: 7 });
+  });
+
+  it('retries P2034 once and propagates the conflict when the retry also fails', async () => {
+    const error = Object.assign(new Error('write conflict'), { code: 'P2034' });
+    mockPrisma.$transaction.mockRejectedValue(error);
+
+    await expect(handleUserTickets(7, 4)).rejects.toBe(error);
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('six-hour token balance failure boundary', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('rethrows batch failures after safe logging', async () => {
+    const error = new Error('six_hour_user_discovery_failed');
+    mockPrisma.user.findMany.mockRejectedValue(error);
+
+    await expect(processSixHourTokenBalance()).rejects.toThrow(error);
+    expect(safeLogError).toHaveBeenCalledWith(
+      'process_six_hour_token_balance',
+      error
+    );
+  });
+
+  it('reports per-user failures instead of announcing batch completion', async () => {
+    const error = new Error('six_hour_user_balance_failed');
+    mockPrisma.user.findMany.mockResolvedValue([
+      {
+        id: 7,
+        wallet_address: '0xUserWallet',
+        held_amount: 0,
+        held_updates: 0,
+        holdingDate: 0
+      }
+    ]);
+    mockGetTokenBalance.mockRejectedValue(error);
+
+    await expect(processSixHourTokenBalance()).rejects.toThrow(
+      'six_hour_token_balance_partial_failure:1'
+    );
+
+    expect(mockIoEmit).not.toHaveBeenCalled();
+    expect(safeLogError).toHaveBeenCalledWith(
+      'update_six_hour_token_balance_user',
+      error,
+      { userId: 7 }
+    );
+  });
+
+  it('reports transaction history failures instead of calculating from an empty set', async () => {
+    const error = new Error('six_hour_transaction_history_failed');
+    jest.setSystemTime(new Date('2026-07-12T22:00:00.000Z'));
+    mockPrisma.user.findMany.mockResolvedValue([
+      {
+        id: 7,
+        wallet_address: '0xUserWallet',
+        held_amount: 0,
+        held_updates: 0,
+        holdingDate: 0
+      }
+    ]);
+    mockGetTokenBalance.mockResolvedValue(10000n * 10n ** 18n);
+    mockPrisma.ownedToken.findUnique.mockResolvedValue({
+      dailyCheckTimes: 0,
+      tallyTokenBalance: 0,
+      sixHourTokenBalance: 0
+    });
+    mockGetTokenTransactions.mockRejectedValue(error);
+
+    await expect(processSixHourTokenBalance()).rejects.toThrow(
+      'six_hour_token_balance_partial_failure:1'
+    );
+
+    expect(mockIoEmit).not.toHaveBeenCalled();
+    expect(safeLogError).toHaveBeenCalledWith(
+      'fetch_recent_token_transactions',
+      error,
+      {
+        walletAddressPrefix: '0xUserWall',
+        tokenAddressPrefix: '0xtoken',
+        hours: 24
+      }
+    );
+    expect(safeLogError).toHaveBeenCalledWith(
+      'update_six_hour_token_balance_user',
+      error,
+      { userId: 7 }
+    );
+  });
+});
+
+describe('weekly bonus failure boundary', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockPrisma.user.findMany.mockResolvedValue([
+      { id: 7, wallet_address: '0xFailedUser' },
+      { id: 8, wallet_address: '0xSuccessfulUser' }
+    ]);
+    mockGetTokenBalance
+      .mockRejectedValueOnce(new Error('weekly_bonus_balance_failed'))
+      .mockResolvedValueOnce(100n);
+    mockPrisma.ownedToken.findFirst.mockResolvedValue(null);
+    mockPrisma.ownedToken.update.mockResolvedValue({});
+    mockPrisma.lotteryTickets.findMany.mockResolvedValue([]);
+  });
+
+  it('returns per-user failure counts instead of hiding partial completion', async () => {
+    const result = await processWeeklyBonus();
+
+    expect(result).toEqual({
+      processedUserCount: 1,
+      failedUserCount: 1
+    });
+    expect(safeLogError).toHaveBeenCalledWith(
+      'process_weekly_bonus_user',
+      expect.any(Error),
+      { userId: 7 }
+    );
+  });
 });
 
 describe('token amount precision helpers', () => {

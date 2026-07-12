@@ -114,12 +114,13 @@ export class SnapshotService {
   static async runDailySnapshot(): Promise<{
     verifiedCount: number;
     totalChecked: number;
+    verificationFailedCount: number;
   }> {
     try {
 
       if (!TOKEN_CONTRACT_ADDRESS) {
         safeLogWarn('snapshot_token_contract_missing', new Error('Token contract address is not configured'));
-        return { verifiedCount: 0, totalChecked: 0 };
+        return { verifiedCount: 0, totalChecked: 0, verificationFailedCount: 0 };
       }
 
       // Get all pending referrals that haven't expired
@@ -138,6 +139,7 @@ export class SnapshotService {
       });
 
       let verifiedCount = 0;
+      let verificationFailedCount = 0;
 
       for (const referral of pendingReferrals) {
         const user = referral.referred;
@@ -167,6 +169,7 @@ export class SnapshotService {
           } else {
           }
         } catch (error) {
+          verificationFailedCount++;
           safeLogError('snapshot_check_token_balance', error, { userId: user.id, referralId: referral.id });
           // Continue with other referrals
         }
@@ -175,7 +178,8 @@ export class SnapshotService {
 
       return {
         verifiedCount,
-        totalChecked: pendingReferrals.length
+        totalChecked: pendingReferrals.length,
+        verificationFailedCount
       };
     } catch (error) {
       safeLogError('snapshot_run_daily', error);
@@ -190,6 +194,7 @@ export class SnapshotService {
   static async distributeRewards(): Promise<{
     distributedCount: number;
     alreadyProcessedCount: number;
+    distributionFailedCount: number;
   }> {
     try {
 
@@ -207,6 +212,7 @@ export class SnapshotService {
 
       let distributedCount = 0;
       let alreadyProcessedCount = 0;
+      let distributionFailedCount = 0;
 
       for (const referral of verifiedReferrals) {
         try {
@@ -217,13 +223,14 @@ export class SnapshotService {
             alreadyProcessedCount++;
           }
         } catch (error) {
+          distributionFailedCount++;
           safeLogError('snapshot_distribute_referral_reward', error, { referralId: referral.id });
           // Continue with other referrals
         }
       }
 
 
-      return { distributedCount, alreadyProcessedCount };
+      return { distributedCount, alreadyProcessedCount, distributionFailedCount };
     } catch (error) {
       safeLogError('snapshot_distribute_rewards', error);
       throw error;
@@ -262,34 +269,44 @@ export class SnapshotService {
    */
   static async runDailyProcess(): Promise<{
     cleanedCount: number;
-    // verifiedCount: number;
-    // distributedCount: number;
-    // totalChecked: number;
+    verifiedCount: number;
+    distributedCount: number;
+    alreadyProcessedCount: number;
+    totalChecked: number;
+    verificationFailedCount: number;
+    distributionFailedCount: number;
   }> {
     try {
+      const dailyLockResult = await withPostgresAdvisoryJobLock(
+        'referral_daily_process',
+        async (tx) => {
+          const cleanupResult = await this.cleanupExpiredReferrals(tx);
+          const snapshotResult = await this.runDailySnapshot();
+          const rewardResult = await this.distributeRewards();
 
-      // Step 1: Clean up expired referrals
-      const cleanupLockResult = await withPostgresAdvisoryJobLock(
-        'referral_cleanup_daily',
-        (tx) => this.cleanupExpiredReferrals(tx)
+          return {
+            cleanedCount: cleanupResult.cleanedCount,
+            verifiedCount: snapshotResult.verifiedCount,
+            totalChecked: snapshotResult.totalChecked,
+            verificationFailedCount: snapshotResult.verificationFailedCount,
+            distributedCount: rewardResult.distributedCount,
+            alreadyProcessedCount: rewardResult.alreadyProcessedCount,
+            distributionFailedCount: rewardResult.distributionFailedCount
+          };
+        }
       );
-      const cleanupResult = cleanupLockResult.status === 'acquired'
-        ? cleanupLockResult.result
-        : { cleanedCount: 0 };
 
-      // Step 2: Run snapshot verification
-      // const snapshotResult = await this.runDailySnapshot();
-
-      // Step 3: Distribute rewards
-      // const rewardResult = await this.distributeRewards();
-
-
-      return {
-        cleanedCount: cleanupResult.cleanedCount,
-        // verifiedCount: snapshotResult.verifiedCount,
-        // distributedCount: rewardResult.distributedCount,
-        // totalChecked: snapshotResult.totalChecked
-      };
+      return dailyLockResult.status === 'acquired'
+        ? dailyLockResult.result
+        : {
+          cleanedCount: 0,
+          verifiedCount: 0,
+          distributedCount: 0,
+          alreadyProcessedCount: 0,
+          totalChecked: 0,
+          verificationFailedCount: 0,
+          distributionFailedCount: 0
+        };
     } catch (error) {
       safeLogError('snapshot_daily_referral_process', error);
       throw error;

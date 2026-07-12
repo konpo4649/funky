@@ -109,6 +109,7 @@ export const fetchIncrementalTransactions = async (
             startBlock,
             page
         });
+        throw error;
     }
 
     return transactions;

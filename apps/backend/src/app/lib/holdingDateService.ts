@@ -8,6 +8,7 @@ import {
   sendTierSyncTransaction,
   TIER_UPDATER_ABI
 } from './tierSync';
+import { safeLogError } from '../utils/safeLogger';
 
 interface HoldingDateSyncUser {
   id: number;
@@ -56,7 +57,7 @@ const syncUsersToContract = async (source: string): Promise<void> => {
     return;
   }
 
-
+  let failedUserCount = 0;
 
   for (const user of users) {
     try {
@@ -102,9 +103,13 @@ const syncUsersToContract = async (source: string): Promise<void> => {
       const receipt = await tx.wait();
 
     } catch (error) {
-      const errorName = error instanceof Error ? error.name : typeof error;
-
+      safeLogError('holding_date_sync_user', error, { userId: user.id });
+      failedUserCount++;
     }
+  }
+
+  if (failedUserCount > 0) {
+    throw new Error(`holding_date_sync_partial_failure:${failedUserCount}`);
   }
 };
 
@@ -120,8 +125,8 @@ export const updateHoldingDateMilestones = async () => {
     await syncUsersToContract('MILESTONE_SYNC');
 
   } catch (error) {
-    const errorName = error instanceof Error ? error.name : typeof error;
-
+    safeLogError('update_holding_date_milestones', error);
+    throw error;
   }
 };
 
@@ -134,8 +139,8 @@ export const syncAllHoldingDates = async () => {
     await syncUsersToContract('FULL_SYNC');
 
   } catch (error) {
-    const errorName = error instanceof Error ? error.name : typeof error;
-
+    safeLogError('sync_all_holding_dates', error);
+    throw error;
   }
 };
 

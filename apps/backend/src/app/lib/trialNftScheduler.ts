@@ -34,8 +34,13 @@ export const startDailyNFTBonusScheduler = () => {
         try {
             const result = await processDailyNFTHolderBonus();
 
+            if (result.errors > 0) {
+                throw new Error(`trial_nft_daily_bonus_partial_failure:${result.errors}`);
+            }
+
         } catch (error) {
             safeLogError('trial_nft_daily_bonus_scheduler', error);
+            throw error;
         }
     }, {
         scheduled: true,
@@ -66,6 +71,7 @@ export const startTrialNFTExpirationScheduler = () => {
 
         } catch (error) {
             safeLogError('trial_nft_expiration_scheduler', error);
+            throw error;
         }
     }, {
         scheduled: true,

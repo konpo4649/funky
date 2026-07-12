@@ -29,6 +29,8 @@ export const registerAllEthereumTokens = async () => {
             throw new Error('QUICKNODE_HTTP_RPC_URL is not configured');
         }
 
+        let failedTokenCount = 0;
+
         const url = `${ETHERSCAN_API_URL}&module=account&action=tokentx&address=${adminWalletAddress}&page=1&offset=100&sort=asc&apikey=${ETHERSCAN_API_KEY}`;
 
         const { data } = await axiosGetWithTimeout<any>(url);
@@ -58,7 +60,7 @@ export const registerAllEthereumTokens = async () => {
 
                     const tokenData = await fetchEthereumTokenData(tokenAddress, provider);
                     if (tokenData === null) {
-
+                        failedTokenCount++;
                         continue;
                     }
 
@@ -118,13 +120,19 @@ export const registerAllEthereumTokens = async () => {
                     safeLogError('register_ethereum_token', error, {
                         tokenAddressPrefix: tokenAddress.slice(0, 10)
                     });
+                    failedTokenCount++;
                 }
+            }
+
+            if (failedTokenCount > 0) {
+                throw new Error(`register_ethereum_tokens_partial_failure:${failedTokenCount}`);
             }
         } else {
 
         }
     } catch (error) {
         safeLogError('register_all_ethereum_tokens', error);
+        throw error;
     }
 };
 
@@ -228,24 +236,26 @@ export const setProbability = async () => {
         }
     });
     const probability = 100 / prizes.length;
-    for (const prize of prizes) {
-        const onetimeBalance = prize.quantity / (prize.price || 1);
-        const real_balance = prize.balance / (10 ** prize.decimals);
-        if (onetimeBalance >= real_balance) {
-            prize.probability = 0.0001;
-        } else {
-            prize.probability = probability;
+    await prisma.$transaction(async tx => {
+        for (const prize of prizes) {
+            const onetimeBalance = prize.quantity / (prize.price || 1);
+            const real_balance = prize.balance / (10 ** prize.decimals);
+            if (onetimeBalance >= real_balance) {
+                prize.probability = 0.0001;
+            } else {
+                prize.probability = probability;
+            }
+            const updatedData = {
+                ...prize,
+            };
+            await tx.prize.update({
+                where: {
+                    id: prize.id
+                },
+                data: updatedData
+            });
         }
-        const updatedData = {
-            ...prize,
-        };
-        await prisma.prize.update({
-            where: {
-                id: prize.id
-            },
-            data: updatedData
-        });
-    }
+    });
 };
 
 // Function to get 24h transaction count from Etherscan API

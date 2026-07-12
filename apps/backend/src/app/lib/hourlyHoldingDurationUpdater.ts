@@ -8,6 +8,7 @@
 
 import prisma from '../db/prisma_client';
 import moment from 'moment';
+import { safeLogError } from '../utils/safeLogger';
 
 
 /**
@@ -68,8 +69,8 @@ const calculateAverageHoldingDuration = async (userId: number): Promise<{ averag
         };
 
     } catch (error) {
-
-        return { averageDays: 0, averageHours: 0 };
+        safeLogError('calculate_average_holding_duration', error, { userId });
+        throw error;
     }
 };
 
@@ -124,9 +125,13 @@ export const updateAllUsersHoldingDuration = async (): Promise<void> => {
                 }
 
             } catch (error) {
-
+                safeLogError('update_user_holding_duration', error, { userId: user.id });
                 failedCount++;
             }
+        }
+
+        if (failedCount > 0) {
+            throw new Error(`hourly_holding_duration_update_partial_failure:${failedCount}`);
         }
 
         const processingTime = ((Date.now() - startTime) / 1000).toFixed(2);
@@ -146,12 +151,17 @@ export const updateAllUsersHoldingDuration = async (): Promise<void> => {
             });
 
         } catch (error) {
-
+            safeLogError(
+                'hourly_holding_duration_websocket_notification',
+                error,
+                { event: 'hourly-holding-duration-updated' }
+            );
         }
 
     } catch (error) {
         const errorTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
-
+        safeLogError('update_all_users_holding_duration', error, { errorTime });
+        throw error;
     }
 };
 
