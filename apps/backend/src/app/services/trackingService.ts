@@ -217,6 +217,7 @@ export const startTrackingSchedulers = (): void => {
             await cleanupOldScheduledUpdates();
         } catch (error) {
             safeLogError('tracking_cleanup_old_scheduled_updates', error);
+            throw error;
         }
     });
 

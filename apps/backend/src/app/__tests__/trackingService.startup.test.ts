@@ -297,6 +297,38 @@ describe('tracking service startup boundary', () => {
         await stopTrackingSchedulers();
     });
 
+    it('propagates scheduled tier cleanup failures to the common scheduler boundary', async () => {
+        const error = new Error('scheduled_tier_cleanup_failed');
+        mockCleanupOldScheduledUpdates.mockRejectedValue(error);
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const tierCleanupTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 2 * * *'
+        );
+
+        if (!tierCleanupTask) {
+            throw new Error('scheduled tier cleanup task was not registered');
+        }
+
+        expect(tierCleanupTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'tracking_cleanup_old_scheduled_updates',
+            error
+        );
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'tracking_scheduled_task',
+            error,
+            { expression: '0 2 * * *' }
+        );
+
+        await stopTrackingSchedulers();
+    });
+
     it('propagates daily batch failures to the common scheduler boundary', async () => {
         const error = new Error('daily_batch_failed');
         mockPrisma.user.count.mockRejectedValue(error);
