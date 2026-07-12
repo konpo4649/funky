@@ -256,6 +256,7 @@ export const startTrackingSchedulers = (): void => {
             await walletBalanceMonitor.performDailyBalanceCheck();
         } catch (error) {
             safeLogError('tracking_admin_wallet_balance_check', error);
+            throw error;
         }
     });
 };

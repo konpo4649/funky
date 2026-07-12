@@ -36,6 +36,7 @@ const mockSafeLogError = jest.fn();
 const mockProcessScheduledTierUpdates = jest.fn();
 const mockCleanupOldScheduledUpdates = jest.fn();
 const mockUpdateAllUsersHoldingDuration = jest.fn();
+const mockPerformDailyBalanceCheck = jest.fn();
 
 const mockPrisma = {
     user: {
@@ -100,7 +101,7 @@ jest.mock('../lib/hourlyHoldingDurationUpdater', () => ({
 
 jest.mock('../lib/walletBalanceMonitor', () => ({
     walletBalanceMonitor: {
-        performDailyBalanceCheck: jest.fn()
+        performDailyBalanceCheck: mockPerformDailyBalanceCheck
     }
 }));
 
@@ -358,6 +359,38 @@ describe('tracking service startup boundary', () => {
             'tracking_scheduled_task',
             error,
             { expression: '0 * * * *' }
+        );
+
+        await stopTrackingSchedulers();
+    });
+
+    it('propagates admin wallet balance check failures to the common scheduler boundary', async () => {
+        const error = new Error('admin_wallet_balance_check_failed');
+        mockPerformDailyBalanceCheck.mockRejectedValue(error);
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const walletBalanceTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 3 * * *'
+        );
+
+        if (!walletBalanceTask) {
+            throw new Error('admin wallet balance check task was not registered');
+        }
+
+        expect(walletBalanceTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'tracking_admin_wallet_balance_check',
+            error
+        );
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'tracking_scheduled_task',
+            error,
+            { expression: '0 3 * * *' }
         );
 
         await stopTrackingSchedulers();
