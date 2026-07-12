@@ -22,6 +22,7 @@ import {
 } from '../lib/tierScheduler';
 import { updateAllUsersHoldingDuration } from '../lib/hourlyHoldingDurationUpdater';
 import { walletBalanceMonitor } from '../lib/walletBalanceMonitor';
+import { withPostgresAdvisoryJobLock } from '../lib/distributedJobLock';
 import { safeLogError } from '../utils/safeLogger';
 
 // const wss = new WebSocket.Server({ port: 5001 });
@@ -166,7 +167,10 @@ export const startTrackingSchedulers = (): void => {
     // Start to track all token that hold admin wallet address every custom interval
     scheduleTrackingTask('0 1-23/8 * * *', async () => {
         try {
-            await registerAllEthereumTokens();
+            await withPostgresAdvisoryJobLock(
+                'ethereum_token_registration_eight_hourly',
+                () => registerAllEthereumTokens()
+            );
         } catch (error) {
             safeLogError('tracking_register_all_ethereum_tokens', error);
         }

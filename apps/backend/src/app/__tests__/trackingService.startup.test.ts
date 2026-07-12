@@ -33,6 +33,9 @@ const mockProcessWeeklyBonus = jest.fn().mockResolvedValue({
 });
 const mockSetProbability = jest.fn();
 const mockRegisterAllEthereumTokens = jest.fn();
+const mockWithPostgresAdvisoryJobLock = jest.fn(
+    async (_jobName: string, run: () => Promise<unknown>) => run()
+);
 const mockSafeLogError = jest.fn();
 const mockProcessScheduledTierUpdates = jest.fn();
 const mockCleanupOldScheduledUpdates = jest.fn();
@@ -76,6 +79,10 @@ jest.mock('../lib/trackingTokenBalanceEthereum', () => ({
 jest.mock('../lib/trackingTokensEthereum', () => ({
     setProbability: mockSetProbability,
     registerAllEthereumTokens: mockRegisterAllEthereumTokens
+}));
+
+jest.mock('../lib/distributedJobLock', () => ({
+    withPostgresAdvisoryJobLock: mockWithPostgresAdvisoryJobLock
 }));
 
 jest.mock('../lib/holdingDateService', () => ({
@@ -289,6 +296,58 @@ describe('tracking service startup boundary', () => {
             'tracking_register_all_ethereum_tokens',
             error
         );
+
+        await stopTrackingSchedulers();
+    });
+
+    it('runs token registration under a distributed job lock', async () => {
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const tokenRegistrationTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 1-23/8 * * *'
+        );
+
+        if (!tokenRegistrationTask) {
+            throw new Error('token registration scheduler task was not registered');
+        }
+
+        expect(tokenRegistrationTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(mockWithPostgresAdvisoryJobLock).toHaveBeenCalledWith(
+            'ethereum_token_registration_eight_hourly',
+            expect.any(Function)
+        );
+        expect(mockRegisterAllEthereumTokens).toHaveBeenCalledTimes(1);
+
+        await stopTrackingSchedulers();
+    });
+
+    it('skips token registration when another scheduler holds the lock', async () => {
+        mockWithPostgresAdvisoryJobLock.mockResolvedValueOnce({ status: 'skipped' });
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const tokenRegistrationTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 1-23/8 * * *'
+        );
+
+        if (!tokenRegistrationTask) {
+            throw new Error('token registration scheduler task was not registered');
+        }
+
+        expect(tokenRegistrationTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(mockWithPostgresAdvisoryJobLock).toHaveBeenCalledWith(
+            'ethereum_token_registration_eight_hourly',
+            expect.any(Function)
+        );
+        expect(mockRegisterAllEthereumTokens).not.toHaveBeenCalled();
 
         await stopTrackingSchedulers();
     });
