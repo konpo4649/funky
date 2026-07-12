@@ -6,3 +6,4 @@
 - Added operation-specific `tracking_register_all_ethereum_tokens` error logging while preserving scheduler failure containment.
 - Added a distributed advisory lock around scheduled token registration to prevent duplicate execution across scheduler instances.
 - Added a distributed advisory lock around the weekly bonus scheduler to prevent duplicate reward processing across scheduler instances.
+- Added a distributed advisory lock around six-hour token balance processing to prevent duplicate updates across scheduler instances.

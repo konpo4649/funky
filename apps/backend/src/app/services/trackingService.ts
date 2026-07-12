@@ -70,7 +70,10 @@ export const startTrackingSchedulers = (): void => {
         const currentTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
 
         try {
-            await processSixHourTokenBalance();
+            await withPostgresAdvisoryJobLock(
+                'six_hour_token_balance_update',
+                () => processSixHourTokenBalance()
+            );
         } catch (error) {
             safeLogError('tracking_six_hour_token_balance', error);
             throw error;

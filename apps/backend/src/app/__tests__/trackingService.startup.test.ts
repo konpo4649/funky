@@ -208,6 +208,33 @@ describe('tracking service startup boundary', () => {
         await stopTrackingSchedulers();
     });
 
+    it('skips six-hour token balance processing when another scheduler holds the lock', async () => {
+        mockWithPostgresAdvisoryJobLock.mockResolvedValueOnce({ status: 'skipped' });
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const sixHourTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 */6 * * *'
+        );
+
+        if (!sixHourTask) {
+            throw new Error('six-hour scheduler task was not registered');
+        }
+
+        expect(sixHourTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(mockWithPostgresAdvisoryJobLock).toHaveBeenCalledWith(
+            'six_hour_token_balance_update',
+            expect.any(Function)
+        );
+        expect(mockProcessSixHourTokenBalance).not.toHaveBeenCalled();
+
+        await stopTrackingSchedulers();
+    });
+
     it('registers and runs the weekly bonus schedule on Monday at midnight UTC', async () => {
         const { startTrackingSchedulers, stopTrackingSchedulers } =
             await import('../services/trackingService');
