@@ -205,6 +205,7 @@ export const startTrackingSchedulers = (): void => {
             await processScheduledTierUpdates();
         } catch (error) {
             safeLogError('tracking_process_scheduled_tier_updates', error);
+            throw error;
         }
     });
 
