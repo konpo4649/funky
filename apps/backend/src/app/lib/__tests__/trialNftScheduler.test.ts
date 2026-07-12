@@ -64,7 +64,9 @@ describe('trial NFT daily bonus scheduler failure boundary', () => {
         });
 
         startDailyNFTBonusScheduler();
-        await mockCreatedTasks[0].callback();
+        await expect(mockCreatedTasks[0].callback()).rejects.toThrow(
+            'trial_nft_daily_bonus_partial_failure:1'
+        );
 
         expect(mockSafeLogError).toHaveBeenCalledTimes(1);
         expect(mockSafeLogError).toHaveBeenCalledWith(
@@ -76,6 +78,19 @@ describe('trial NFT daily bonus scheduler failure boundary', () => {
             expect.objectContaining({
                 message: 'trial_nft_daily_bonus_partial_failure:1'
             })
+        );
+    });
+
+    it('propagates daily bonus failures after logging them', async () => {
+        const error = new Error('daily_bonus_failed');
+        mockProcessDailyNFTHolderBonus.mockRejectedValue(error);
+
+        startDailyNFTBonusScheduler();
+
+        await expect(mockCreatedTasks[0].callback()).rejects.toThrow('daily_bonus_failed');
+        expect(mockSafeLogError).toHaveBeenCalledWith(
+            'trial_nft_daily_bonus_scheduler',
+            error
         );
     });
 

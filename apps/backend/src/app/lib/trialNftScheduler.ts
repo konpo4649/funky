@@ -40,6 +40,7 @@ export const startDailyNFTBonusScheduler = () => {
 
         } catch (error) {
             safeLogError('trial_nft_daily_bonus_scheduler', error);
+            throw error;
         }
     }, {
         scheduled: true,
