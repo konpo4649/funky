@@ -572,6 +572,33 @@ describe('tracking service startup boundary', () => {
         await stopTrackingSchedulers();
     });
 
+    it('skips admin wallet balance checks when another scheduler holds the lock', async () => {
+        mockWithPostgresAdvisoryJobLock.mockResolvedValueOnce({ status: 'skipped' });
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const walletBalanceTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 3 * * *'
+        );
+
+        if (!walletBalanceTask) {
+            throw new Error('admin wallet balance check task was not registered');
+        }
+
+        expect(walletBalanceTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(mockWithPostgresAdvisoryJobLock).toHaveBeenCalledWith(
+            'admin_wallet_balance_daily_check',
+            expect.any(Function)
+        );
+        expect(mockPerformDailyBalanceCheck).not.toHaveBeenCalled();
+
+        await stopTrackingSchedulers();
+    });
+
     it('propagates ticket code expiration failures to the common scheduler boundary', async () => {
         const error = new Error('ticket_code_expiration_failed');
         mockPrisma.ticketCode.updateMany.mockRejectedValue(error);

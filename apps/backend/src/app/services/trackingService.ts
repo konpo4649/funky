@@ -285,7 +285,10 @@ export const startTrackingSchedulers = (): void => {
         const currentTime = moment.utc().format('YYYY-MM-DD HH:mm:ss');
 
         try {
-            await walletBalanceMonitor.performDailyBalanceCheck();
+            await withPostgresAdvisoryJobLock(
+                'admin_wallet_balance_daily_check',
+                () => walletBalanceMonitor.performDailyBalanceCheck()
+            );
         } catch (error) {
             safeLogError('tracking_admin_wallet_balance_check', error);
             throw error;
