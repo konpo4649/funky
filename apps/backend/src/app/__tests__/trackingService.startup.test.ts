@@ -658,6 +658,33 @@ describe('tracking service startup boundary', () => {
         await stopTrackingSchedulers();
     });
 
+    it('skips ticket code expiration when another scheduler holds the lock', async () => {
+        mockWithPostgresAdvisoryJobLock.mockResolvedValueOnce({ status: 'skipped' });
+
+        const { startTrackingSchedulers, stopTrackingSchedulers } =
+            await import('../services/trackingService');
+
+        startTrackingSchedulers();
+        const ticketExpirationTask = mockCreatedTasks.find(
+            (task) => task.expression === '0 0 * * *'
+        );
+
+        if (!ticketExpirationTask) {
+            throw new Error('ticket code expiration task was not registered');
+        }
+
+        expect(ticketExpirationTask.callback()).toBeUndefined();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(mockWithPostgresAdvisoryJobLock).toHaveBeenCalledWith(
+            'ticket_code_expiration_daily',
+            expect.any(Function)
+        );
+        expect(mockPrisma.ticketCode.updateMany).not.toHaveBeenCalled();
+
+        await stopTrackingSchedulers();
+    });
+
     it('propagates daily batch failures to the common scheduler boundary', async () => {
         const error = new Error('daily_batch_failed');
         mockPrisma.user.count.mockRejectedValue(error);

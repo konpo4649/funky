@@ -200,17 +200,22 @@ export const startTrackingSchedulers = (): void => {
         try {
             const thirtyDaysAgo = moment.utc().subtract(30, 'days').toDate();
 
-            const expiredCount = await prisma.ticketCode.updateMany({
-                where: {
-                    status: 'PENDING',
-                    created_at: {
-                        lt: thirtyDaysAgo
+            await withPostgresAdvisoryJobLock(
+                'ticket_code_expiration_daily',
+                () =>
+                    prisma.ticketCode.updateMany({
+                        where: {
+                            status: 'PENDING',
+                            created_at: {
+                                lt: thirtyDaysAgo
+                            }
+                        },
+                        data: {
+                            status: 'EXPIRED'
+                        }
                     }
-                },
-                data: {
-                    status: 'EXPIRED'
-                }
-            });
+                )
+            );
         } catch (error) {
             safeLogError('tracking_expire_old_ticket_codes', error);
             throw error;
