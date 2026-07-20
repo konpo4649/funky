@@ -1,6 +1,6 @@
 # AGENTS.md
 
-## disco-funky-repair Working Guide
+## funky Working Guide
 
 This repository is the FUNKY repair workspace. Normal work must stay inside the
 owner-approved scope and should preserve backend/D8, staging, and runtime
@@ -22,6 +22,20 @@ secret-like output are exposed.
 CODEX_QUALITY_HARNESS_FILE v1.3.0
 
 ## Active Harness
+
+## Provisional HARNESS v1.3.2 Candidate
+
+The active target harness remains HARNESS v1.3.0 Core. A provisional local
+HARNESS v1.3.2 candidate is prepared from Source candidate
+`891ff534901ffc3cae40be0a5ca9d09b88f87097` for the
+`metadata_gate_target` profile. This preparation creates no activation,
+remote-validation, merge, rollout-completion, or readiness authority.
+
+Read `docs/process/CODEX_V132_SPEC.md` for the candidate contract. Revalidate
+and replace the provisional Source SHA after Source v1.3.2 is accepted and
+merged. The candidate preserves v1.3.1 immediate rollback, v1.3.0 secondary
+rollback, v1.2.9 emergency legacy rollback, v1.2.8 blocking compatibility,
+and v1.2.7 readable compatibility through internal compatibility evidence.
 
 ## Doctrine
 
