@@ -70,7 +70,7 @@ import { buildOwnerDecisionBriefReport } from './codex-owner-decision-brief.mjs'
 
 
 
-const HARNESS_VERSION = '1.3.0';
+const HARNESS_VERSION = '1.3.2';
 
 
 
@@ -3972,16 +3972,20 @@ function runV130Gates(report, gateEnv) {
 
 function runV132CandidateGates(report, gateEnv, failures) {
   const manifest = readJsonFileIfPresent(path.join('docs', 'process', 'CODEX_HARNESS_MANIFEST.json'));
-  if (manifest?.candidateVersion !== '1.3.2') return;
+  const isV132Candidate = manifest?.candidateVersion === '1.3.2';
+  const isV132Active = manifest?.activeHarnessVersion === '1.3.2' && manifest?.activeSelfTestSuite === 'v132';
+  if (!isV132Candidate && !isV132Active) return;
   const selfTestStatus = runGateScript('scripts/codex-v132-self-test.mjs', 'v132SelfTestStatus', 'CODEX_V132_SELF_TEST_REPORT', gateEnv);
   report.v132SelfTestStatus = selfTestStatus.status === 'fail'
     ? selfTestStatus
     : { ...selfTestStatus, status: selfTestStatus.status || 'pass' };
+  report.activeHarnessVersion = isV132Active ? '1.3.2' : report.activeHarnessVersion;
+  report.activeSelfTestSuite = isV132Active ? 'v132' : report.activeSelfTestSuite;
+  report.activationAllowed = Boolean(manifest?.activationAllowed);
+  report.remoteValidationState = manifest?.remoteValidationState || 'not_observed';
   report.mergeAllowed = false;
-  report.activationAllowed = false;
-  report.remoteValidationState = 'not_observed';
   if (report.v132SelfTestStatus.status === 'fail') {
-    failures.push({ id: 'v132SelfTestStatus.failed', message: 'v1.3.2 provisional target candidate self-test failed' });
+    failures.push({ id: 'v132SelfTestStatus.failed', message: 'v1.3.2 target self-test failed' });
   }
 }
 

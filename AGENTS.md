@@ -19,23 +19,19 @@ verification is evidence-based or honestly unavailable, and no raw logs or
 secret-like output are exposed.
 
 <!-- CODEX_QUALITY_HARNESS_BEGIN -->
-CODEX_QUALITY_HARNESS_FILE v1.3.0
+CODEX_QUALITY_HARNESS_FILE v1.3.2
 
 ## Active Harness
 
-## Provisional HARNESS v1.3.2 Candidate
+Active target harness: HARNESS v1.3.2 Evidence-Converged Lean Core / v132 metadata_gate_target.
 
-The active target harness remains HARNESS v1.3.0 Core. A provisional local
-HARNESS v1.3.2 candidate is prepared from Source candidate
-`891ff534901ffc3cae40be0a5ca9d09b88f87097` for the
-`metadata_gate_target` profile. This preparation creates no activation,
-remote-validation, merge, rollout-completion, or readiness authority.
+Source release SHA: `db26c11fd4490753b37a24af5edaa4d31ad8d96a`.
+Repository profile: FUNKY.
+Target rollout state: completed.
+Activation allowed: true.
+Remote validation state: observed by required checks.
 
-Read `docs/process/CODEX_V132_SPEC.md` for the candidate contract. Revalidate
-and replace the provisional Source SHA after Source v1.3.2 is accepted and
-merged. The candidate preserves v1.3.1 immediate rollback, v1.3.0 secondary
-rollback, v1.2.9 emergency legacy rollback, v1.2.8 blocking compatibility,
-and v1.2.7 readable compatibility through internal compatibility evidence.
+This active target install preserves v1.3.1 immediate rollback, v1.3.0 secondary rollback, v1.2.9 emergency legacy rollback, v1.2.8 blocking compatibility, and v1.2.7 readable compatibility through internal compatibility evidence. It creates no product/runtime/package/lockfile/deploy/wallet/RPC/secret authority and does not start Performance Track or v1.3.3.
 
 ## Doctrine
 
@@ -44,9 +40,9 @@ Truth, trust, security, maintainability, product value, and the smallest correct
 ## Routing
 
 Route routine harness work through the target quality gate and safe summaries. Route product, runtime, security, deployment, wallet/RPC, package, lockfile, or authority changes to their explicit repo profile and evidence lane before acting.
-Active target harness: v1.3.0 Core / v130 metadata gate target.
+Active target harness: v1.3.2 / v132 metadata_gate_target.
 Repository profile: FUNKY.
-Read first: AGENTS.md, docs/process/CODEX_HARNESS_MANIFEST.json, docs/process/CODEX_V130_SPEC.md, and docs/process/CODEX_ACTIVE_POLICY_INDEX.json when present.
+Read first: AGENTS.md, docs/process/CODEX_HARNESS_MANIFEST.json, docs/process/CODEX_V132_SPEC.md, and docs/process/CODEX_ACTIVE_POLICY_INDEX.json when present.
 README, legacy specs, PR history, and full Source HARNESS files are conditional reads only.
 
 ## Authority
@@ -76,7 +72,7 @@ Start from a clean default branch or clean worktree. Preserve user changes. Run 
 ## v1.2.7 Rollback Compatibility Notes
 
 CODEX_QUALITY_HARNESS_FILE v1.2.7
-Active target harness: v1.2.7 / v127.
+Active target harness: v1.3.2 / v132 metadata_gate_target.
 Run v127 self-test and the local quality gate for v1.2.7 harness work.
 Run v126 only as a blocking compatibility test where required.
 v1.2.7 adds only typed owner process and conditional merge receipts,
