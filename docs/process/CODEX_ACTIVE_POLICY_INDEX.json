@@ -1,6 +1,6 @@
 {
-  "marker": "CODEX_QUALITY_HARNESS_FILE v1.3.0",
-  "schemaVersion": "1.3.0",
+  "marker": "CODEX_QUALITY_HARNESS_FILE v1.3.2",
+  "schemaVersion": "1.3.2",
   "indexVersion": "1",
   "indexPath": "docs/process/CODEX_ACTIVE_POLICY_INDEX.json",
   "purpose": "Bound md and skill reads by task profile while preserving active authority.",
@@ -63,7 +63,7 @@
   "requiredReads": [
     "AGENTS.md",
     "docs/process/CODEX_HARNESS_MANIFEST.json",
-    "docs/process/CODEX_V130_SPEC.md",
+    "docs/process/CODEX_V132_SPEC.md",
     "docs/process/CODEX_ACTIVE_POLICY_INDEX.json"
   ],
   "deferredReads": [
@@ -84,12 +84,12 @@
     "version": "1.3.2",
     "repositoryFullName": "konpo4649/funky",
     "profileClass": "metadata_gate_target",
-    "lifecycleState": "provisional_local_install",
-    "sourceCandidateSha": "891ff534901ffc3cae40be0a5ca9d09b88f87097",
-    "sourceReleaseAccepted": false,
+    "lifecycleState": "active_target_install",
+    "sourceCandidateSha": "db26c11fd4490753b37a24af5edaa4d31ad8d96a",
+    "sourceReleaseAccepted": true,
     "requiresRevalidationAfterSourceMerge": true,
-    "activationAllowed": false,
-    "remoteValidationState": "not_observed",
+    "activationAllowed": true,
+    "remoteValidationState": "observed_by_required_checks",
     "mergeAllowed": false,
     "authorityCreated": false,
     "automaticTargetMutation": false,
